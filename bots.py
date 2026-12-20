@@ -454,6 +454,47 @@ def send_telegram_photo(section: str, channel: str, photo: bytes, caption: str) 
     return result
 
 
+TEAM_AR = {
+    "USM Alger": "اتحاد العاصمة", "MC Alger": "مولودية الجزائر",
+    "CR Belouizdad": "شباب بلوزداد", "JS Kabylie": "شبيبة القبائل",
+    "ES Setif": "وفاق سطيف", "CS Constantine": "شباب قسنطينة",
+    "MC Oran": "مولودية وهران", "Paradou AC": "نادي بارادو",
+    "Hussein Dey": "نصر حسين داي", "WA Mostaganem": "وداد مستغانم",
+    "Al Ahly": "الأهلي", "Raja Casablanca": "الرجاء البيضاوي",
+    "Wydad Casablanca": "الوداد البيضاوي", "CS Sfaxien": "النادي الصفاقسي",
+    "Club Africain": "النادي الإفريقي", "Esperance Tunis": "الترجي التونسي",
+    "Orlando Pirates": "أورلاندو بايرتس", "Mamelodi Sundowns": "ماميلودي صنداونز",
+    "Arsenal": "أرسنال", "Chelsea": "تشيلسي", "Liverpool": "ليفربول",
+    "Manchester City": "مانشستر سيتي", "Manchester United": "مانشستر يونايتد",
+    "Tottenham": "توتنهام", "Newcastle": "نيوكاسل", "Real Madrid": "ريال مدريد",
+    "Barcelona": "برشلونة", "Atletico Madrid": "أتلتيكو مدريد",
+    "Bayern Munich": "بايرن ميونيخ", "Borussia Dortmund": "بوروسيا دورتموند",
+    "Paris Saint Germain": "باريس سان جيرمان", "Inter": "إنتر",
+    "AC Milan": "ميلان", "Juventus": "يوفنتوس", "Napoli": "نابولي",
+    "Algeria": "الجزائر", "Morocco": "المغرب", "Tunisia": "تونس", "Egypt": "مصر",
+}
+LEAGUE_AR = {
+    "Ligue Professionnelle 1": "الدوري الجزائري", "Ligue 2": "القسم الثاني الجزائري",
+    "Algeria Cup": "كأس الجزائر", "CAF Champions League": "دوري أبطال إفريقيا",
+    "CAF Confederation Cup": "كأس الكونفدرالية الإفريقية",
+    "Africa Cup of Nations": "كأس أمم إفريقيا", "World Cup": "كأس العالم",
+    "UEFA Champions League": "دوري أبطال أوروبا", "UEFA Europa League": "الدوري الأوروبي",
+    "Premier League": "الدوري الإنجليزي", "La Liga": "الدوري الإسباني",
+    "Serie A": "الدوري الإيطالي", "Bundesliga": "الدوري الألماني",
+    "Ligue 1": "الدوري الفرنسي",
+}
+ALGERIAN_CLUBS = {"USM Alger", "MC Alger", "CR Belouizdad", "JS Kabylie",
+                  "ES Setif", "CS Constantine", "MC Oran", "Paradou AC"}
+
+
+def team_ar(name: str) -> str:
+    return TEAM_AR.get(name, name)
+
+
+def league_ar(name: str) -> str:
+    return LEAGUE_AR.get(name, name)
+
+
 PRIORITY_LEAGUES = [
     "Ligue Professionnelle 1", "Algeria Cup", "Africa Cup of Nations",
     "CAF Champions League", "CAF Confederation Cup", "World Cup",
@@ -478,12 +519,20 @@ def sports_data() -> list[dict]:
 
     def rank(item: dict) -> tuple[int, str]:
         league = item.get("league", {})
+        teams = item.get("teams", {})
         name = league.get("name", "")
         country = league.get("country", "")
-        if country == "Algeria":
+        names = {teams.get("home", {}).get("name", ""), teams.get("away", {}).get("name", "")}
+        if names & ALGERIAN_CLUBS and name.startswith("CAF"):
             score = 0
+        elif "Algeria" in names:
+            score = 1
+        elif name == "Ligue Professionnelle 1":
+            score = 2
         elif name in PRIORITY_LEAGUES:
-            score = 1 + PRIORITY_LEAGUES.index(name)
+            score = 3 + PRIORITY_LEAGUES.index(name)
+        elif country == "Algeria":
+            score = 30
         elif country in ("England", "Spain", "Italy", "Germany", "France"):
             score = 40
         else:
@@ -498,12 +547,12 @@ def sports_data() -> list[dict]:
 def _fixture_line(item: dict) -> str:
     fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
     kickoff = fixture.get("date", "")[11:16]
-    home = teams.get("home", {}).get("name", "?")
-    away = teams.get("away", {}).get("name", "?")
+    home = team_ar(teams.get("home", {}).get("name", "?"))
+    away = team_ar(teams.get("away", {}).get("name", "?"))
     goals = item.get("goals", {})
     if goals.get("home") is not None and goals.get("away") is not None:
-        return f"{home} {goals['home']} - {goals['away']} {away} · {league.get('name', '')}"
-    return f"{kickoff} {home} × {away} · {league.get('name', '')}"
+        return f"{home} {goals['home']} - {goals['away']} {away} · {league_ar(league.get('name', ''))}"
+    return f"{kickoff} {home} × {away} · {league_ar(league.get('name', ''))}"
 
 
 def sports_caption(fixtures: list[dict]) -> str:
@@ -596,6 +645,16 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
         home, away = f_teams.get("home", {}), f_teams.get("away", {})
         goals = featured.get("goals", {})
         card = Image.new("RGBA", (CARD_W - 96, 400), (4, 30, 20, 132))
+        venue_id = f_fixture.get("venue", {}).get("id")
+        if venue_id:
+            venue_img = _download_image(
+                f"https://media.api-sports.io/football/venues/{venue_id}.png")
+            if venue_img is not None:
+                venue_img = venue_img.convert("RGB").resize(card.size)
+                dark = Image.new("RGB", card.size, (4, 26, 18))
+                venue_img = Image.blend(venue_img, dark, 0.58).convert("RGBA")
+                venue_img.putalpha(235)
+                card = venue_img
         mask = Image.new("L", card.size, 0)
         ImageDraw.Draw(mask).rounded_rectangle([0, 0, card.size[0], card.size[1]], 38, fill=255)
         layer = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
@@ -604,7 +663,7 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
         d = ImageDraw.Draw(img)
         d.rounded_rectangle([48, 196, CARD_W - 48, 596], 38,
                             outline=(255, 255, 255, 100), width=2)
-        rtl((CARD_W - 92, 222), f"مباراة اليوم · {f_league.get('name', '')}",
+        rtl((CARD_W - 92, 222), f"مباراة اليوم · {league_ar(f_league.get('name', ''))}",
             font(34), (255, 214, 140))
         logo_circle(250, 400, 104, home.get("logo", ""), home.get("name", "?"))
         logo_circle(CARD_W - 250, 400, 104, away.get("logo", ""), away.get("name", "?"))
@@ -614,10 +673,10 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
         else:
             center = f_fixture.get("date", "")[11:16]
         d.text((CARD_W // 2, 372), center, font=font(72), fill=(255, 255, 255), anchor="ma")
-        d.text((250, 522), home.get("name", "?")[:22], font=font(32, 700),
-               fill=(255, 255, 255), anchor="ma")
-        d.text((CARD_W - 250, 522), away.get("name", "?")[:22], font=font(32, 700),
-               fill=(255, 255, 255), anchor="ma")
+        rtl((250, 522), team_ar(home.get("name", "?"))[:24], font(32, 700),
+               (255, 255, 255), anchor="ma")
+        rtl((CARD_W - 250, 522), team_ar(away.get("name", "?"))[:24], font(32, 700),
+               (255, 255, 255), anchor="ma")
 
         y = 640
         for item in fixtures[1:7]:
@@ -638,10 +697,10 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
                       if g.get("home") is not None and g.get("away") is not None
                       else fixture.get("date", "")[11:16])
             d.text((CARD_W // 2, y + 14), center, font=font(38), fill=(255, 214, 140), anchor="ma")
-            d.text((300, y + 30), h.get("name", "?")[:18], font=font(27, 700),
-                   fill=(255, 255, 255), anchor="ma")
-            d.text((CARD_W - 300, y + 30), a.get("name", "?")[:18], font=font(27, 700),
-                   fill=(255, 255, 255), anchor="ma")
+            rtl((300, y + 30), team_ar(h.get("name", "?"))[:20], font(27, 700),
+                   (255, 255, 255), anchor="ma")
+            rtl((CARD_W - 300, y + 30), team_ar(a.get("name", "?"))[:20], font(27, 700),
+                   (255, 255, 255), anchor="ma")
             y += 112
 
     rtl((CARD_W - 64, CARD_H - 58), "المصدر: API-Football · #رياضة",
