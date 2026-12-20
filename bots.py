@@ -501,6 +501,12 @@ PRIORITY_LEAGUES = [
     "UEFA Champions League", "Premier League", "La Liga", "Serie A",
     "Bundesliga", "Ligue 1", "UEFA Europa League", "FA Cup", "Copa del Rey",
 ]
+LEAGUE_COUNTRY = {
+    "Premier League": "England", "La Liga": "Spain", "Serie A": "Italy",
+    "Bundesliga": "Germany", "Ligue 1": "France", "FA Cup": "England",
+    "Copa del Rey": "Spain", "Ligue Professionnelle 1": "Algeria",
+    "Algeria Cup": "Algeria",
+}
 
 
 def sports_data() -> list[dict]:
@@ -529,7 +535,7 @@ def sports_data() -> list[dict]:
             score = 1
         elif name == "Ligue Professionnelle 1":
             score = 2
-        elif name in PRIORITY_LEAGUES:
+        elif name in PRIORITY_LEAGUES and LEAGUE_COUNTRY.get(name, country) == country:
             score = 3 + PRIORITY_LEAGUES.index(name)
         elif country == "Algeria":
             score = 30
@@ -541,18 +547,45 @@ def sports_data() -> list[dict]:
 
     selected = [item for item in fixtures if rank(item)[0] < 80]
     selected.sort(key=rank)
-    return selected[:8]
+    # تنويع: لا تزحم بطولة واحدة البطاقة، ونضمن حضور أوروبا الكبرى إن لعبت اليوم
+    chosen: list[dict] = []
+    caps = {"dz_caf": 4, "europe": 4, "other": 2}
+    counts = {"dz_caf": 0, "europe": 0, "other": 0}
+    for item in selected:
+        score = rank(item)[0]
+        league_name = item.get("league", {}).get("name", "")
+        if score <= 8:
+            group = "dz_caf"
+        elif league_name in ("UEFA Champions League", "Premier League", "La Liga",
+                             "Serie A", "Bundesliga", "Ligue 1", "UEFA Europa League"):
+            group = "europe"
+        else:
+            group = "other"
+        if counts[group] >= caps[group]:
+            continue
+        counts[group] += 1
+        chosen.append(item)
+        if len(chosen) >= 8:
+            break
+    chosen.sort(key=rank)
+    return chosen
 
 
 def _fixture_line(item: dict) -> str:
     fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
     kickoff = fixture.get("date", "")[11:16]
-    home = team_ar(teams.get("home", {}).get("name", "?"))
-    away = team_ar(teams.get("away", {}).get("name", "?"))
+    def show(name: str) -> str:
+        text = team_ar(name)
+        # عزل الأسماء اللاتينية حتى لا تتشابك مع العربية في تليغرام
+        return text if any("\u0600" <= ch <= "\u06ff" for ch in text) else f"\u2066{text}\u2069"
+
+    home = show(teams.get("home", {}).get("name", "?"))
+    away = show(teams.get("away", {}).get("name", "?"))
     goals = item.get("goals", {})
+    league_name = league_ar(league.get("name", ""))
     if goals.get("home") is not None and goals.get("away") is not None:
-        return f"{home} {goals['home']} - {goals['away']} {away} · {league_ar(league.get('name', ''))}"
-    return f"{kickoff} {home} × {away} · {league_ar(league.get('name', ''))}"
+        return f"⚽ {home} {goals['home']} - {goals['away']} {away}\n   {league_name}"
+    return f"⚽ {kickoff} — {home} × {away}\n   {league_name}"
 
 
 def sports_caption(fixtures: list[dict]) -> str:
