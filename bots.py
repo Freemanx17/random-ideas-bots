@@ -269,39 +269,6 @@ def tech_candidates(limit: int = 8) -> str:
     return "\n".join(lines)
 
 
-def sports_post() -> str:
-    key = os.environ.get("API_FOOTBALL_KEY", "").strip()
-    today = datetime.now(TZ).date().isoformat()
-    if not key:
-        return (
-            "⚽ بوت الرياضة جاهز للربط، لكن مفتاح API-Football غير موجود بعد.\n"
-            "عند توفره في Secrets سنجلب مواعيد اليوم بطلب واحد، "
-            "ونحترم سقف 100 طلب يوميًا في الخطة المجانية.\n"
-            "#رياضة"
-        )
-
-    params = urllib.parse.urlencode(
-        {"date": today, "timezone": "Africa/Algiers"}
-    )
-    data = fetch_json(
-        f"https://v3.football.api-sports.io/fixtures?{params}",
-        headers={"x-apisports-key": key},
-    )
-    fixtures = data.get("response", []) if isinstance(data, dict) else []
-    lines = [f"⚽ مباريات اليوم — {arabic_date(datetime.now(TZ))}", ""]
-    for item in fixtures[:20]:
-        fixture = item.get("fixture", {})
-        league = item.get("league", {})
-        teams = item.get("teams", {})
-        kickoff = fixture.get("date", "")[11:16]
-        home = teams.get("home", {}).get("name", "?")
-        away = teams.get("away", {}).get("name", "?")
-        lines.append(f"{kickoff} {home} × {away} — {league.get('name', '')}")
-    if len(lines) == 2:
-        lines.append("لا مباريات في القائمة المسترجعة اليوم.")
-    lines.extend(["", "المصدر: API-Football", "#رياضة"])
-    return "\n".join(lines)
-
 
 # ---------- بطاقة الطقس البصرية ----------
 CARD_W, CARD_H = 1080, 1350
@@ -487,6 +454,203 @@ def send_telegram_photo(section: str, channel: str, photo: bytes, caption: str) 
     return result
 
 
+PRIORITY_LEAGUES = [
+    "Ligue Professionnelle 1", "Algeria Cup", "Africa Cup of Nations",
+    "CAF Champions League", "CAF Confederation Cup", "World Cup",
+    "UEFA Champions League", "Premier League", "La Liga", "Serie A",
+    "Bundesliga", "Ligue 1", "UEFA Europa League", "FA Cup", "Copa del Rey",
+]
+
+
+def sports_data() -> list[dict]:
+    key = os.environ.get("API_FOOTBALL_KEY", "").strip()
+    if not key:
+        raise RuntimeError("مفتاح API_FOOTBALL_KEY غير موجود في Secrets")
+    today = datetime.now(TZ).date().isoformat()
+    params = urllib.parse.urlencode({"date": today, "timezone": "Africa/Algiers"})
+    data = fetch_json(
+        f"https://v3.football.api-sports.io/fixtures?{params}",
+        headers={"x-apisports-key": key},
+    )
+    if isinstance(data, dict) and data.get("errors"):
+        raise RuntimeError(f"API-Football رد بأخطاء: {data['errors']}")
+    fixtures = data.get("response", []) if isinstance(data, dict) else []
+
+    def rank(item: dict) -> tuple[int, str]:
+        league = item.get("league", {})
+        name = league.get("name", "")
+        country = league.get("country", "")
+        if country == "Algeria":
+            score = 0
+        elif name in PRIORITY_LEAGUES:
+            score = 1 + PRIORITY_LEAGUES.index(name)
+        elif country in ("England", "Spain", "Italy", "Germany", "France"):
+            score = 40
+        else:
+            score = 80
+        return score, item.get("fixture", {}).get("date", "")
+
+    selected = [item for item in fixtures if rank(item)[0] < 80]
+    selected.sort(key=rank)
+    return selected[:8]
+
+
+def _fixture_line(item: dict) -> str:
+    fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
+    kickoff = fixture.get("date", "")[11:16]
+    home = teams.get("home", {}).get("name", "?")
+    away = teams.get("away", {}).get("name", "?")
+    goals = item.get("goals", {})
+    if goals.get("home") is not None and goals.get("away") is not None:
+        return f"{home} {goals['home']} - {goals['away']} {away} · {league.get('name', '')}"
+    return f"{kickoff} {home} × {away} · {league.get('name', '')}"
+
+
+def sports_caption(fixtures: list[dict]) -> str:
+    lines = [f"⚽ مباريات اليوم — {arabic_date(datetime.now(TZ))}", ""]
+    if fixtures:
+        lines.extend(_fixture_line(item) for item in fixtures[:5])
+    else:
+        lines.append("لا مباريات كبرى أو جزائرية في قائمة اليوم.")
+    lines.extend(["", "المصدر: API-Football", "#رياضة #الكابتن"])
+    return "\n".join(lines)
+
+
+def sports_post(fixtures: list[dict] | None = None) -> str:
+    return sports_caption(fixtures if fixtures is not None else sports_data())
+
+
+def _download_image(url: str):
+    from PIL import Image
+
+    if not url:
+        return None
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return Image.open(io.BytesIO(response.read())).convert("RGBA")
+    except Exception:
+        return None
+
+
+def render_sports_card(fixtures: list[dict]) -> bytes:
+    from PIL import Image, ImageDraw, ImageFont
+
+    def font(size: int, weight: int = 900):
+        face = ImageFont.truetype(_font_path(), size)
+        face.set_variation_by_axes([weight, 0])
+        return face
+
+    top, mid, bot = (6, 42, 30), (10, 92, 58), (16, 140, 84)
+    img = Image.new("RGB", (CARD_W, CARD_H))
+    px = img.load()
+    for y in range(CARD_H):
+        t = y / CARD_H
+        if t < 0.7:
+            s = t / 0.7
+            color = tuple(int(top[i] + (mid[i] - top[i]) * s) for i in range(3))
+        else:
+            s = (t - 0.7) / 0.3
+            color = tuple(int(mid[i] + (bot[i] - mid[i]) * s) for i in range(3))
+        for x in range(0, CARD_W, 4):
+            for dx in range(4):
+                px[x + dx, y] = color
+    img = img.convert("RGBA")
+    overlay = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    # خطوط ملعب خفيفة
+    od.ellipse([CARD_W // 2 - 260, CARD_H - 330, CARD_W // 2 + 260, CARD_H + 190],
+               outline=(255, 255, 255, 46), width=5)
+    od.line([0, CARD_H - 70, CARD_W, CARD_H - 70], fill=(255, 255, 255, 36), width=4)
+    img = Image.alpha_composite(img, overlay)
+    d = ImageDraw.Draw(img)
+
+    def rtl(xy, text, fnt, fill, anchor="ra"):
+        d.text(xy, text, font=fnt, fill=fill, anchor=anchor, direction="rtl", language="ar")
+
+    def logo_circle(cx: int, cy: int, r: int, url: str, fallback: str) -> None:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(241, 245, 249, 255),
+                  outline=(255, 255, 255, 160), width=3)
+        logo = _download_image(url)
+        if logo is None:
+            d.text((cx, cy), fallback[:2].upper(), font=font(int(r * 0.72)),
+                   fill=(10, 92, 58), anchor="mm")
+            return
+        box = int(r * 1.52)
+        logo.thumbnail((box, box))
+        img.paste(logo, (cx - logo.width // 2, cy - logo.height // 2), logo)
+
+    now = datetime.now(TZ)
+    rtl((CARD_W - 64, 50), "الكابتن | مباريات اليوم", font(46), (255, 255, 255))
+    rtl((CARD_W - 64, 118), arabic_date(now), font(34, 700), (196, 240, 214))
+    d.text((64, 56), "Random ideas", font=font(34), fill=(255, 214, 140), anchor="la")
+    rtl((196, 108), "النشرة الذكية", font(30, 700), (196, 240, 214))
+
+    if not fixtures:
+        rtl((CARD_W - 64, 420), "لا مباريات كبرى أو جزائرية اليوم", font(44), (255, 255, 255))
+        rtl((CARD_W - 64, 500), "نعود غدًا بمواعيد جديدة", font(34, 700), (196, 240, 214))
+    else:
+        featured = fixtures[0]
+        f_fixture, f_league, f_teams = (featured.get("fixture", {}), featured.get("league", {}),
+                                        featured.get("teams", {}))
+        home, away = f_teams.get("home", {}), f_teams.get("away", {})
+        goals = featured.get("goals", {})
+        card = Image.new("RGBA", (CARD_W - 96, 400), (4, 30, 20, 132))
+        mask = Image.new("L", card.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, card.size[0], card.size[1]], 38, fill=255)
+        layer = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+        layer.paste(card, (48, 196), mask)
+        img = Image.alpha_composite(img, layer)
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([48, 196, CARD_W - 48, 596], 38,
+                            outline=(255, 255, 255, 100), width=2)
+        rtl((CARD_W - 92, 222), f"مباراة اليوم · {f_league.get('name', '')}",
+            font(34), (255, 214, 140))
+        logo_circle(250, 400, 104, home.get("logo", ""), home.get("name", "?"))
+        logo_circle(CARD_W - 250, 400, 104, away.get("logo", ""), away.get("name", "?"))
+        d = ImageDraw.Draw(img)
+        if goals.get("home") is not None and goals.get("away") is not None:
+            center = f"{goals['home']} - {goals['away']}"
+        else:
+            center = f_fixture.get("date", "")[11:16]
+        d.text((CARD_W // 2, 372), center, font=font(72), fill=(255, 255, 255), anchor="ma")
+        d.text((250, 522), home.get("name", "?")[:22], font=font(32, 700),
+               fill=(255, 255, 255), anchor="ma")
+        d.text((CARD_W - 250, 522), away.get("name", "?")[:22], font=font(32, 700),
+               fill=(255, 255, 255), anchor="ma")
+
+        y = 640
+        for item in fixtures[1:7]:
+            fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
+            h, a = teams.get("home", {}), teams.get("away", {})
+            g = item.get("goals", {})
+            row = Image.new("RGBA", (CARD_W - 96, 96), (4, 30, 20, 104))
+            rmask = Image.new("L", row.size, 0)
+            ImageDraw.Draw(rmask).rounded_rectangle([0, 0, row.size[0], row.size[1]], 26, fill=255)
+            layer = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+            layer.paste(row, (48, y), rmask)
+            img = Image.alpha_composite(img, layer)
+            d = ImageDraw.Draw(img)
+            logo_circle(150, y + 48, 36, h.get("logo", ""), h.get("name", "?"))
+            logo_circle(CARD_W - 150, y + 48, 36, a.get("logo", ""), a.get("name", "?"))
+            d = ImageDraw.Draw(img)
+            center = (f"{g['home']} - {g['away']}"
+                      if g.get("home") is not None and g.get("away") is not None
+                      else fixture.get("date", "")[11:16])
+            d.text((CARD_W // 2, y + 14), center, font=font(38), fill=(255, 214, 140), anchor="ma")
+            d.text((300, y + 30), h.get("name", "?")[:18], font=font(27, 700),
+                   fill=(255, 255, 255), anchor="ma")
+            d.text((CARD_W - 300, y + 30), a.get("name", "?")[:18], font=font(27, 700),
+                   fill=(255, 255, 255), anchor="ma")
+            y += 112
+
+    rtl((CARD_W - 64, CARD_H - 58), "المصدر: API-Football · #رياضة",
+        font(28, 700), (220, 248, 232))
+    buffer = io.BytesIO()
+    img.convert("RGB").save(buffer, "JPEG", quality=92)
+    return buffer.getvalue()
+
+
 BOT_TOKEN_ENV = {
     "weather": "WEATHER_BOT_TOKEN",
     "tech": "TECH_BOT_TOKEN",
@@ -551,17 +715,33 @@ def main() -> int:
                   file=sys.stderr)
         return 0
 
-    builders = {"tech": tech_candidates, "sports": sports_post}
-    text = builders[args.section]()
+    if args.section == "sports":
+        fixtures = sports_data()
+        caption = sports_caption(fixtures)
+        print(caption)
+        try:
+            photo = render_sports_card(fixtures)
+        except Exception as error:
+            print(f"تعذر رسم بطاقة الرياضة ({error})، نعود للنص", file=sys.stderr)
+            photo = None
+        if photo and not args.send:
+            Path("sports-card-preview.jpg").write_bytes(photo)
+            print("حُفظت البطاقة في sports-card-preview.jpg", file=sys.stderr)
+        if args.send:
+            if not args.channel:
+                raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+            if photo:
+                result = send_telegram_photo("sports", args.channel, photo, caption)
+            else:
+                result = send_telegram("sports", args.channel, caption)
+            print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
+                  file=sys.stderr)
+        return 0
+
+    text = tech_candidates()
     print(text)
     if args.send:
-        if args.section == "tech":
-            raise SystemExit("قسم التقنية مرشحون للمراجعة فقط، ولا يُنشر مباشرة")
-        if not args.channel:
-            raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-        result = send_telegram(args.section, args.channel, text)
-        print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
-              file=sys.stderr)
+        raise SystemExit("قسم التقنية مرشحون للمراجعة فقط، ولا يُنشر مباشرة")
     return 0
 
 
