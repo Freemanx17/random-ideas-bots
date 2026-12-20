@@ -305,23 +305,13 @@ def sports_post() -> str:
 
 # ---------- بطاقة الطقس البصرية ----------
 CARD_W, CARD_H = 1080, 1350
-FONT_URLS = {
-    900: "https://cdn.jsdelivr.net/fontsource/fonts/cairo@latest/arabic-900-normal.ttf",
-    700: "https://cdn.jsdelivr.net/fontsource/fonts/cairo@latest/arabic-700-normal.ttf",
-}
-LOCAL_FONTS = {
-    900: "/home/hatch/workspace/your_files/random-ideas-2026-12-22-26/hook-cards/Cairo-Black.ttf",
-    700: "/home/hatch/workspace/your_files/random-ideas-2026-12-22-26/hook-cards/Cairo-Bold.ttf",
-}
+CAIRO_VAR_URL = "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
 
 
-def _font_path(weight: int) -> str:
-    local = Path(LOCAL_FONTS[weight])
-    if local.exists():
-        return str(local)
-    cached = Path(f"/tmp/cairo-{weight}.ttf")
+def _font_path() -> str:
+    cached = Path("/tmp/cairo-var.ttf")
     if not cached.exists():
-        request = urllib.request.Request(FONT_URLS[weight], headers={"User-Agent": USER_AGENT})
+        request = urllib.request.Request(CAIRO_VAR_URL, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(request, timeout=30) as response:
             cached.write_bytes(response.read())
     return str(cached)
@@ -345,7 +335,9 @@ def render_weather_card(places: list[dict]) -> bytes:
     from PIL import Image, ImageDraw, ImageFont
 
     def font(size: int, weight: int = 900):
-        return ImageFont.truetype(_font_path(weight), size)
+        face = ImageFont.truetype(_font_path(), size)
+        face.set_variation_by_axes([weight, 0])
+        return face
 
     codes = [int(place["current"]["weather_code"]) for place in places]
     top, mid, bot, mood = _palette(codes)
