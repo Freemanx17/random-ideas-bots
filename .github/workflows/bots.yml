@@ -29,9 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      WEATHER_BOT_TOKEN: ${{ secrets.WEATHER_BOT_TOKEN }}
-      TECH_BOT_TOKEN: ${{ secrets.TECH_BOT_TOKEN }}
-      SPORTS_BOT_TOKEN: ${{ secrets.SPORTS_BOT_TOKEN }}
+      WEATHER_BOT_TOKEN: ${{ secrets.RANDOMIDEASWEATHERBOT }}
+      TECH_BOT_TOKEN: ${{ secrets.WAMDATECHDZBOT }}
+      SPORTS_BOT_TOKEN: ${{ secrets.CAPTAINSPORTSDZBOT }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       SECTION: ${{ inputs.section || 'weather' }}
       SEND: ${{ github.event_name == 'schedule' || inputs.send }}
