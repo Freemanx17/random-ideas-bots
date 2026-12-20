@@ -219,6 +219,36 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+TRACKING_PARAMS = {"fbclid", "gclid", "dclid", "msclkid", "ref", "ref_src",
+                   "source", "campaign", "mc_cid", "mc_eid", "igshid"}
+
+
+def _normalize_url(url: str) -> str:
+    """توحيد الرابط لمنع التكرار: https وwww والجزء ومعاملات التتبع لا تصنع خبرًا جديدًا."""
+    parts = urllib.parse.urlsplit((url or "").strip())
+    host = (parts.hostname or "").casefold()
+    if host.startswith("www."):
+        host = host[4:]
+    if parts.port and parts.port not in (80, 443):
+        host = f"{host}:{parts.port}"
+    path = re.sub(r"/{2,}", "/", parts.path or "/").rstrip("/") or "/"
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query)
+             if not k.casefold().startswith("utm_")
+             and k.casefold() not in TRACKING_PARAMS]
+    query.sort()
+    return urllib.parse.urlunsplit(
+        ("https", host, path, urllib.parse.urlencode(query), ""))
+
+
+def _clip_text(text: str, limit: int) -> str:
+    """قص عند حد كلمة مع علامة حذف، لا قطع في وسط كلمة."""
+    text = re.sub(r"\s+", " ", str(text)).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:max(1, limit - 1)].rsplit(" ", 1)[0].rstrip(" ،؛:.-")
+    return f"{cut or text[:limit - 1]}…"
+
+
 KEYWORD_SCORES = {
     "launch": 3, "release": 3, "introducing": 3, "new model": 3,
     "free": 2, "open source": 2, "open-source": 2, "arabic": 3,
@@ -384,7 +414,8 @@ def _tech_pool() -> tuple[list[dict], list[str]]:
         except Exception as error:
             notes.append(f"خلاصة {feed.get('name', '?')} تعذرت: {error}")
     fresh = [item for item in pool
-             if item["moment"] is None or now - item["moment"] <= timedelta(days=7)]
+             if item["moment"] is not None
+             and timedelta(days=-1) <= now - item["moment"] <= timedelta(days=7)]
     for item in fresh:
         item["score"] = _score_candidate(item, now)
         item["badge"] = _badge_for(item)
@@ -402,7 +433,8 @@ def _space_pool() -> tuple[list[dict], list[str]]:
         except Exception as error:
             notes.append(f"خلاصة {feed['name']} تعذرت: {error}")
     fresh = [item for item in pool
-             if item["moment"] is None or now - item["moment"] <= timedelta(days=14)]
+             if item["moment"] is not None
+             and timedelta(days=-1) <= now - item["moment"] <= timedelta(days=14)]
     for item in fresh:
         item["score"] = _space_score(item, now)
         item["badge"] = _space_badge(item)
@@ -416,12 +448,16 @@ def _pick_auto(section: str) -> tuple[dict | None, list[str]]:
     state = load_state()
     seen_key = "seen" if section == "tech" else "seen_space"
     seen = set(state.get(seen_key, []))
+    titles_key = "seen_titles" if section == "tech" else "seen_space_titles"
+    published_titles = [str(t) for t in state.get(titles_key, [])][-100:]
     kept_titles: list[str] = []
     for item in pool:
-        mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
-        if mark in seen or _is_blocked(item):
+        mark = fingerprint(_normalize_url(item["url"]))
+        legacy_mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
+        if mark in seen or legacy_mark in seen or _is_blocked(item):
             continue
-        if any(_title_similar(item["title"], kept) for kept in kept_titles):
+        if any(_title_similar(item["title"], kept)
+               for kept in published_titles + kept_titles):
             continue
         kept_titles.append(item["title"])
         if item["score"] < MIN_AUTO_SCORE[section]:
@@ -430,6 +466,7 @@ def _pick_auto(section: str) -> tuple[dict | None, list[str]]:
                 f"{MIN_AUTO_SCORE[section]}، لا نشر هذه الدورة.")
             return None, notes
         item["mark"] = mark
+        item["legacy_mark"] = legacy_mark
         return item, notes
     notes.append("لا مرشح جديد آمن بعد منع التكرار والحواجز، لا نشر هذه الدورة.")
     return None, notes
@@ -460,6 +497,23 @@ def _arabic_title(section: str, item: dict) -> str:
     if badge == "رصد":
         return "رصد جديد من تلسكوبات الفضاء"
     return f"خبر جديد من عالم العلوم والفضاء عبر {source}"
+
+
+def _numbers_in(text: str) -> set[str]:
+    digits = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+    found = re.findall(r"\d+(?:[.,]\d+)?", str(text).translate(digits))
+    return {value.replace(",", ".").rstrip(".") for value in found}
+
+
+def _gemini_output_ok(title: str, lines: list[str], why: str, item: dict) -> bool:
+    """رفض أي مخرج مشكوك فيه والرجوع للقالب: روابط، هاشتاغات، محظورات، أرقام مخترعة."""
+    combined = " ".join([title, *lines, why])
+    if re.search(r"https?://|www\.|#|@", combined, re.IGNORECASE):
+        return False
+    if any(re.search(pattern, combined.casefold()) for pattern in BLOCKED_PATTERNS):
+        return False
+    source_numbers = _numbers_in(f"{item['title']} {item.get('summary', '')}")
+    return _numbers_in(combined) <= source_numbers
 
 
 def _gemini_card_text(section: str, item: dict) -> tuple[str, list[str], str] | None:
@@ -494,10 +548,14 @@ def _gemini_card_text(section: str, item: dict) -> tuple[str, list[str], str] | 
         text = "".join(part.get("text", "") for part in
                        data["candidates"][0]["content"]["parts"])
         parsed = json.loads(text)
-        title = str(parsed["title"]).strip()[:90]
-        lines = [str(line).strip()[:110] for line in parsed["lines"]][:3]
-        why = str(parsed["why"]).strip()[:180]
+        title = _clip_text(parsed["title"], 90)
+        lines = [_clip_text(line, 110) for line in parsed["lines"]][:3]
+        why = _clip_text(parsed["why"], 180)
         if not title or len(lines) != 3 or not all(lines) or not why:
+            return None
+        if not _gemini_output_ok(title, lines, why, item):
+            print("رُفض تلخيص Gemini عند فحص الأمان، نستعمل القالب",
+                  file=sys.stderr)
             return None
         return title, lines, why
     except Exception as error:
@@ -555,7 +613,14 @@ def _mark_seen(section: str, item: dict) -> None:
     seen_key = "seen" if section == "tech" else "seen_space"
     seen = set(state.get(seen_key, []))
     seen.add(item["mark"])
+    if item.get("legacy_mark"):
+        seen.add(item["legacy_mark"])
     state[seen_key] = sorted(seen)[-500:]
+    titles_key = "seen_titles" if section == "tech" else "seen_space_titles"
+    titles = [str(t) for t in state.get(titles_key, [])]
+    if item["title"] not in titles:
+        titles.append(item["title"])
+    state[titles_key] = titles[-100:]
     save_state(state)
 
 
@@ -939,11 +1004,31 @@ def sports_results_data() -> list[dict]:
     return _select_fixtures(finished)
 
 
+def _penalty_score(item: dict) -> tuple[int, int] | None:
+    if item.get("fixture", {}).get("status", {}).get("short") != "PEN":
+        return None
+    penalty = item.get("score", {}).get("penalty", {})
+    if penalty.get("home") is None or penalty.get("away") is None:
+        return None
+    return int(penalty["home"]), int(penalty["away"])
+
+
+def _score_text(item: dict) -> str:
+    goals = item.get("goals", {})
+    text = f"{goals['home']} - {goals['away']}"
+    penalty = _penalty_score(item)
+    return f"{text} ({penalty[0]}-{penalty[1]})" if penalty else text
+
+
 def _result_context(item: dict) -> str:
     teams, goals = item.get("teams", {}), item.get("goals", {})
     home = team_ar(teams.get("home", {}).get("name", "?"))
     away = team_ar(teams.get("away", {}).get("name", "?"))
     league = league_ar(item.get("league", {}).get("name", ""))
+    penalty = _penalty_score(item)
+    if penalty and penalty[0] != penalty[1]:
+        winner = home if penalty[0] > penalty[1] else away
+        return f"{winner} حسم مواجهة {league} بركلات الترجيح {penalty[0]}-{penalty[1]}."
     if goals.get("home") == goals.get("away"):
         return f"تعادل في {league} بين {home} و{away}."
     winner = home if (goals.get("home") or 0) > (goals.get("away") or 0) else away
@@ -953,7 +1038,7 @@ def _result_context(item: dict) -> str:
 def results_caption(fixtures: list[dict]) -> str:
     lines = [f"⚽ حصيلة السهرة — {arabic_date(datetime.now(TZ))}", ""]
     if fixtures:
-        lines.extend(_fixture_line(item) for item in fixtures[:5])
+        lines.extend(_fixture_line(item) for item in fixtures[:7])
         lines.extend(["", _result_context(fixtures[0])])
     else:
         lines.append("لا نتائج منتهية بعد في مباريات اليوم ذات الأولوية.")
@@ -974,14 +1059,16 @@ def _fixture_line(item: dict) -> str:
     goals = item.get("goals", {})
     league_name = league_ar(league.get("name", ""))
     if goals.get("home") is not None and goals.get("away") is not None:
-        return f"⚽ {home} {goals['home']} - {goals['away']} {away}\n   {league_name}"
+        penalty = _penalty_score(item)
+        suffix = (f" (ركلات الترجيح {penalty[0]}-{penalty[1]})" if penalty else "")
+        return f"⚽ {home} {goals['home']} - {goals['away']} {away}{suffix}\n   {league_name}"
     return f"⚽ {kickoff} — {home} × {away}\n   {league_name}"
 
 
 def sports_caption(fixtures: list[dict]) -> str:
     lines = [f"⚽ مباريات اليوم — {arabic_date(datetime.now(TZ))}", ""]
     if fixtures:
-        lines.extend(_fixture_line(item) for item in fixtures[:5])
+        lines.extend(_fixture_line(item) for item in fixtures[:7])
     else:
         lines.append("لا مباريات كبرى أو جزائرية في قائمة اليوم.")
     lines.extend(["", "المصدر: API-Football", "#رياضة #الكابتن"])
@@ -1093,13 +1180,13 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
         logo_circle(CARD_W - 250, 400, 104, away.get("logo", ""), away.get("name", "?"))
         d = ImageDraw.Draw(img)
         if goals.get("home") is not None and goals.get("away") is not None:
-            center = f"{goals['home']} - {goals['away']}"
+            center = _score_text(featured)
         else:
             center = f_fixture.get("date", "")[11:16]
         d.text((CARD_W // 2, 372), center, font=font(72), fill=(255, 255, 255), anchor="ma")
-        rtl((250, 522), team_ar(home.get("name", "?"))[:24], font(32, 700),
+        rtl((250, 522), _clip_text(team_ar(home.get("name", "?")), 24), font(32, 700),
                (255, 255, 255), anchor="ma")
-        rtl((CARD_W - 250, 522), team_ar(away.get("name", "?"))[:24], font(32, 700),
+        rtl((CARD_W - 250, 522), _clip_text(team_ar(away.get("name", "?")), 24), font(32, 700),
                (255, 255, 255), anchor="ma")
 
         y = 640
@@ -1107,25 +1194,25 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
             fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
             h, a = teams.get("home", {}), teams.get("away", {})
             g = item.get("goals", {})
-            row = Image.new("RGBA", (CARD_W - 96, 96), (4, 30, 20, 104))
+            row = Image.new("RGBA", (CARD_W - 96, 88), (4, 30, 20, 104))
             rmask = Image.new("L", row.size, 0)
             ImageDraw.Draw(rmask).rounded_rectangle([0, 0, row.size[0], row.size[1]], 26, fill=255)
             layer = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
             layer.paste(row, (48, y), rmask)
             img = Image.alpha_composite(img, layer)
             d = ImageDraw.Draw(img)
-            logo_circle(150, y + 48, 36, h.get("logo", ""), h.get("name", "?"))
-            logo_circle(CARD_W - 150, y + 48, 36, a.get("logo", ""), a.get("name", "?"))
+            logo_circle(150, y + 44, 34, h.get("logo", ""), h.get("name", "?"))
+            logo_circle(CARD_W - 150, y + 44, 34, a.get("logo", ""), a.get("name", "?"))
             d = ImageDraw.Draw(img)
-            center = (f"{g['home']} - {g['away']}"
+            center = (_score_text(item)
                       if g.get("home") is not None and g.get("away") is not None
                       else fixture.get("date", "")[11:16])
-            d.text((CARD_W // 2, y + 14), center, font=font(38), fill=(255, 214, 140), anchor="ma")
-            rtl((300, y + 30), team_ar(h.get("name", "?"))[:20], font(27, 700),
+            d.text((CARD_W // 2, y + 12), center, font=font(36), fill=(255, 214, 140), anchor="ma")
+            rtl((300, y + 27), _clip_text(team_ar(h.get("name", "?")), 20), font(27, 700),
                    (255, 255, 255), anchor="ma")
-            rtl((CARD_W - 300, y + 30), team_ar(a.get("name", "?"))[:20], font(27, 700),
+            rtl((CARD_W - 300, y + 27), _clip_text(team_ar(a.get("name", "?")), 20), font(27, 700),
                    (255, 255, 255), anchor="ma")
-            y += 112
+            y += 100
 
     rtl((CARD_W - 64, CARD_H - 58), "المصدر: API-Football · @RandomIdeasLiveDz",
         font(28, 700), (220, 248, 232))
@@ -1182,7 +1269,7 @@ def render_wamda_card(title: str, badge: str, lines: list[str], why: str,
 
     def wrap(text: str, fnt, max_width: int, max_lines: int) -> list[str]:
         words, out, current = text.split(), [], ""
-        for word in words:
+        for index, word in enumerate(words):
             trial = f"{current} {word}".strip()
             if d.textlength(trial, font=fnt, direction="rtl", language="ar") <= max_width:
                 current = trial
@@ -1191,9 +1278,14 @@ def render_wamda_card(title: str, badge: str, lines: list[str], why: str,
                     out.append(current)
                 current = word
                 if len(out) >= max_lines:
+                    current = ""
+                    if index < len(words):
+                        out[-1] = out[-1].rstrip(" ،؛:.") + "…"
                     break
         if current and len(out) < max_lines:
             out.append(current)
+        elif current and out:
+            out[-1] = out[-1].rstrip(" ،؛:.") + "…"
         return out[:max_lines]
 
     rtl((CARD_W - 64, 50), "ومضة | تقنية وذكاء اصطناعي", font(42), (255, 255, 255))
@@ -1345,7 +1437,7 @@ def render_madar_card(title: str, badge: str, lines: list[str], why: str,
 
     def wrap(text: str, fnt, max_width: int, max_lines: int) -> list[str]:
         words, out, current = text.split(), [], ""
-        for word in words:
+        for index, word in enumerate(words):
             trial = f"{current} {word}".strip()
             if d.textlength(trial, font=fnt, direction="rtl", language="ar") <= max_width:
                 current = trial
@@ -1354,9 +1446,14 @@ def render_madar_card(title: str, badge: str, lines: list[str], why: str,
                     out.append(current)
                 current = word
                 if len(out) >= max_lines:
+                    current = ""
+                    if index < len(words):
+                        out[-1] = out[-1].rstrip(" ،؛:.") + "…"
                     break
         if current and len(out) < max_lines:
             out.append(current)
+        elif current and out:
+            out[-1] = out[-1].rstrip(" ،؛:.") + "…"
         return out[:max_lines]
 
     rtl((CARD_W - 64, 50), "المدار | علوم وفضاء", font(44), (255, 255, 255))
@@ -1469,6 +1566,9 @@ def main() -> int:
 
     if args.section in ("sports", "results"):
         fixtures = sports_data() if args.section == "sports" else sports_results_data()
+        if not fixtures:
+            print("لا مباريات/نتائج ذات أولوية، لا نشر هذه الدورة بهدوء.")
+            return 0
         caption = sports_caption(fixtures) if args.section == "sports" else results_caption(fixtures)
         print(caption)
         try:
