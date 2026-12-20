@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import io
 import math
 import random
@@ -21,12 +22,15 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Africa/Algiers")
 STATE_PATH = Path(__file__).with_name("state.json")
+RSS_FEEDS_PATH = Path(__file__).with_name("rss_feeds.json")
 USER_AGENT = "RandomIdeasSmartBulletin/0.1 (trial; contact via channel)"
 
 CITIES = [
@@ -213,61 +217,188 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-def tech_candidates(limit: int = 8) -> str:
-    query = (
-        '("artificial intelligence" OR "AI model" OR cybersecurity OR smartphone) '
-        "sourcelang:english"
-    )
-    params = urllib.parse.urlencode(
-        {
-            "query": query,
-            "mode": "artlist",
-            "maxrecords": 30,
-            "timespan": "1d",
-            "sort": "datedesc",
-            "format": "json",
-        }
-    )
+KEYWORD_SCORES = {
+    "launch": 3, "release": 3, "introducing": 3, "new model": 3,
+    "free": 2, "open source": 2, "open-source": 2, "arabic": 3,
+    "security": 2, "vulnerability": 3, "agent": 2, "gemini": 2,
+    "gpt": 2, "claude": 2, "llama": 2, "smartphone": 1, "android": 1,
+    "rumor": -3, "leak": -3, "reportedly": -2,
+}
+BADGE_HINTS = [
+    ("أداة مجانية", ("free", "open source", "open-source")),
+    ("إطلاق", ("launch", "release", "introducing", "announcing", "new model")),
+    ("خبر", ()),
+]
+
+
+def _fetch_bytes(url: str) -> bytes:
+    request = urllib.request.Request(
+        url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        raw = response.read()
+        if response.headers.get("Content-Encoding") == "gzip" or raw[:2] == b"\x1f\x8b":
+            raw = gzip.decompress(raw)
+        return raw
+
+
+def _clean_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", text or "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _parse_feed_date(text: str) -> datetime | None:
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        moment = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        try:
+            moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(TZ)
+
+
+def _feed_items(feed: dict) -> list[dict]:
+    root = ET.fromstring(_fetch_bytes(feed["url"]))
+    atom = "{http://www.w3.org/2005/Atom}"
+    items = []
+    for node in root.findall(".//item") + root.findall(f".//{atom}entry"):
+        def text_of(*tags: str) -> str:
+            for tag in tags:
+                el = node.find(tag)
+                if el is not None and el.text:
+                    return el.text.strip()
+            return ""
+        link = text_of("link")
+        if not link:
+            link_el = node.find(f"{atom}link")
+            link = link_el.get("href", "") if link_el is not None else ""
+        title = _clean_html(text_of("title", f"{atom}title"))
+        if not title or not link:
+            continue
+        moment = _parse_feed_date(text_of(
+            "pubDate", f"{atom}published", f"{atom}updated"))
+        summary = _clean_html(text_of("description", f"{atom}summary"))[:280]
+        items.append({"title": title, "url": link, "source": feed["name"],
+                      "base": int(feed.get("base_score", 2)),
+                      "moment": moment, "summary": summary})
+    return items
+
+
+def _score_candidate(item: dict, now: datetime) -> int:
+    haystack = f"{item['title']} {item.get('summary', '')}".casefold()
+    score = item.get("base", 2)
+    score += sum(points for word, points in KEYWORD_SCORES.items() if word in haystack)
+    moment = item.get("moment")
+    if moment is not None:
+        age = now - moment
+        if age <= timedelta(hours=24):
+            score += 2
+        elif age <= timedelta(hours=72):
+            score += 1
+        elif age > timedelta(days=7):
+            score -= 4
+    return score
+
+
+def _badge_for(item: dict) -> str:
+    haystack = item["title"].casefold()
+    for badge, hints in BADGE_HINTS:
+        if hints and any(hint in haystack for hint in hints):
+            return badge
+    return "خبر"
+
+
+def _title_similar(a: str, b: str) -> bool:
+    words_a = set(re.findall(r"\w+", a.casefold()))
+    words_b = set(re.findall(r"\w+", b.casefold()))
+    if not words_a or not words_b:
+        return False
+    return len(words_a & words_b) / len(words_a | words_b) > 0.75
+
+
+def _gdelt_candidates() -> tuple[list[dict], str]:
+    query = ('("artificial intelligence" OR "AI model" OR cybersecurity OR smartphone) '
+             "sourcelang:english")
+    params = urllib.parse.urlencode({"query": query, "mode": "artlist",
+                                     "maxrecords": 30, "timespan": "1d",
+                                     "sort": "datedesc", "format": "json"})
     try:
         data = fetch_json(f"https://api.gdeltproject.org/api/v2/doc/doc?{params}")
     except urllib.error.HTTPError as error:
         if error.code == 429:
-            return (
-                "GDELT رد الآن بـ429: طلبات كثيرة. "
-                "لا نعيد المحاولة فورًا؛ ننتظر الدورة التالية ونعتمد Cache ومنع التكرار."
-            )
-        raise
-    articles = data.get("articles", []) if isinstance(data, dict) else []
-    state = load_state()
-    seen = set(state.get("seen", []))
-
-    lines = [
-        "مرشحو أخبار التقنية من GDELT — للمراجعة والتلخيص بالعربية، لا للنشر المباشر",
-        "",
-    ]
-    accepted = 0
-    for article in articles:
+            return [], "GDELT رد بـ429، لا إعادة فورية؛ نكتفي بـRSS هذه الدورة."
+        return [], f"GDELT فشل ({error.code})، نكتفي بـRSS هذه الدورة."
+    except Exception as error:
+        return [], f"GDELT تعذر ({error})، نكتفي بـRSS هذه الدورة."
+    items = []
+    for article in (data.get("articles", []) if isinstance(data, dict) else []):
         title = (article.get("title") or "").strip()
         url = (article.get("url") or "").strip()
-        if not title or not url:
-            continue
-        mark = fingerprint(f"{title} {url}")
+        if title and url:
+            items.append({"title": title, "url": url,
+                          "source": article.get("domain") or "GDELT",
+                          "base": 1, "moment": None, "summary": ""})
+    return items, ""
+
+
+def tech_candidates(limit: int = 8) -> str:
+    """مرشحون للمراجعة البشرية فقط: RSS رسمي أولًا، وGDELT ثانوي عند الحاجة."""
+    now = datetime.now(TZ)
+    notes: list[str] = []
+    pool: list[dict] = []
+    try:
+        feeds = json.loads(RSS_FEEDS_PATH.read_text(encoding="utf-8"))["feeds"]
+    except Exception as error:
+        feeds = []
+        notes.append(f"تعذر قراءة rss_feeds.json ({error})")
+    for feed in feeds:
+        try:
+            pool.extend(_feed_items(feed)[:15])
+        except Exception as error:
+            notes.append(f"خلاصة {feed.get('name', '?')} تعذرت: {error}")
+    fresh = [item for item in pool
+             if item["moment"] is None or now - item["moment"] <= timedelta(days=7)]
+    if len(fresh) < 3:
+        gdelt, note = _gdelt_candidates()
+        fresh.extend(gdelt)
+        if note:
+            notes.append(note)
+
+    state = load_state()
+    seen = set(state.get("seen", []))
+    ranked = sorted(fresh, key=lambda item: _score_candidate(item, now), reverse=True)
+    lines = ["مرشحو ومضة — للمراجعة البشرية والتلخيص بالعربية فقط، لا نشر آلي أبدًا", ""]
+    accepted_titles: list[str] = []
+    accepted = 0
+    for item in ranked:
+        mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
         if mark in seen:
             continue
+        if any(_title_similar(item["title"], kept) for kept in accepted_titles):
+            continue
         seen.add(mark)
+        accepted_titles.append(item["title"])
         accepted += 1
-        domain = article.get("domain") or urllib.parse.urlparse(url).netloc
-        lines.append(f"{accepted}. {title}")
-        lines.append(f"   {domain} — {url}")
+        when = item["moment"].strftime("%Y-%m-%d %H:%M") if item["moment"] else "وقت غير مذكور"
+        lines.append(f"{accepted}. [{_badge_for(item)}] (نقاط {_score_candidate(item, now)}) {item['title']}")
+        lines.append(f"   المصدر: {item['source']} · {when} بتوقيت الجزائر")
+        lines.append(f"   {item['url']}")
+        if item.get("summary"):
+            lines.append(f"   للتحقق: {item['summary']}")
         if accepted >= limit:
             break
-
     if accepted == 0:
-        lines.append("لا مرشح جديد في آخر يوم بعد منع التكرار.")
+        lines.append("لا مرشح جديد بعد منع التكرار وفلترة الحداثة.")
+    for note in notes:
+        lines.append(f"ملاحظة: {note}")
     state["seen"] = sorted(seen)[-500:]
     save_state(state)
     return "\n".join(lines)
-
 
 
 # ---------- بطاقة الطقس البصرية ----------
@@ -472,6 +603,24 @@ TEAM_AR = {
     "Paris Saint Germain": "باريس سان جيرمان", "Inter": "إنتر",
     "AC Milan": "ميلان", "Juventus": "يوفنتوس", "Napoli": "نابولي",
     "Algeria": "الجزائر", "Morocco": "المغرب", "Tunisia": "تونس", "Egypt": "مصر",
+    "Aston Villa": "أستون فيلا", "Brighton": "برايتون", "West Ham": "وست هام",
+    "Fulham": "فولهام", "Brentford": "برينتفورد", "Everton": "إيفرتون",
+    "Leeds": "ليدز يونايتد", "Sevilla": "إشبيلية", "Valencia": "فالنسيا",
+    "Athletic Club": "أتلتيك بلباو", "Real Sociedad": "ريال سوسيداد",
+    "Villarreal": "فياريال", "Roma": "روما", "Atalanta": "أتالانتا",
+    "Lazio": "لاتسيو", "Fiorentina": "فيورنتينا",
+    "Bayer Leverkusen": "باير ليفركوزن", "RB Leipzig": "لايبزيغ",
+    "Eintracht Frankfurt": "آينتراخت فرانكفورت", "Marseille": "مارسيليا",
+    "Monaco": "موناكو", "Lille": "ليل", "Lyon": "ليون",
+    "Al Hilal": "الهلال", "Al Nassr": "النصر", "Al Ittihad": "الاتحاد",
+    "Zamalek": "الزمالك", "Pyramids": "بيراميدز", "AS FAR": "الجيش الملكي",
+    "JS Saoura": "شبيبة الساورة", "ASO Chlef": "أولمبي الشلف",
+    "US Biskra": "اتحاد بسكرة", "MC El Bayadh": "مولودية البيض",
+    "Olympique Akbou": "أولمبي أقبو", "ES Mostaganem": "ترجي مستغانم",
+    "France": "فرنسا", "Spain": "إسبانيا", "Argentina": "الأرجنتين",
+    "Brazil": "البرازيل", "Senegal": "السنغال", "Nigeria": "نيجيريا",
+    "Cameroon": "الكاميرون", "Ghana": "غانا", "Mali": "مالي",
+    "Ivory Coast": "كوت ديفوار",
 }
 LEAGUE_AR = {
     "Ligue Professionnelle 1": "الدوري الجزائري", "Ligue 2": "القسم الثاني الجزائري",
@@ -481,7 +630,10 @@ LEAGUE_AR = {
     "UEFA Champions League": "دوري أبطال أوروبا", "UEFA Europa League": "الدوري الأوروبي",
     "Premier League": "الدوري الإنجليزي", "La Liga": "الدوري الإسباني",
     "Serie A": "الدوري الإيطالي", "Bundesliga": "الدوري الألماني",
-    "Ligue 1": "الدوري الفرنسي",
+    "Ligue 1": "الدوري الفرنسي", "FA Cup": "كأس الاتحاد الإنجليزي",
+    "Copa del Rey": "كأس الملك", "UEFA Conference League": "دوري المؤتمر الأوروبي",
+    "Saudi Pro League": "الدوري السعودي", "Botola Pro": "الدوري المغربي",
+    "Egypt Premier League": "الدوري المصري",
 }
 ALGERIAN_CLUBS = {"USM Alger", "MC Alger", "CR Belouizdad", "JS Kabylie",
                   "ES Setif", "CS Constantine", "MC Oran", "Paradou AC"}
@@ -509,7 +661,8 @@ LEAGUE_COUNTRY = {
 }
 
 
-def sports_data() -> list[dict]:
+def _today_fixtures() -> list[dict]:
+    """طلب واحد فقط يجلب كل مباريات اليوم من API-Football."""
     key = os.environ.get("API_FOOTBALL_KEY", "").strip()
     if not key:
         raise RuntimeError("مفتاح API_FOOTBALL_KEY غير موجود في Secrets")
@@ -521,8 +674,10 @@ def sports_data() -> list[dict]:
     )
     if isinstance(data, dict) and data.get("errors"):
         raise RuntimeError(f"API-Football رد بأخطاء: {data['errors']}")
-    fixtures = data.get("response", []) if isinstance(data, dict) else []
+    return data.get("response", []) if isinstance(data, dict) else []
 
+
+def _select_fixtures(fixtures: list[dict]) -> list[dict]:
     def rank(item: dict) -> tuple[int, str]:
         league = item.get("league", {})
         teams = item.get("teams", {})
@@ -571,6 +726,43 @@ def sports_data() -> list[dict]:
     return chosen
 
 
+def sports_data() -> list[dict]:
+    return _select_fixtures(_today_fixtures())
+
+
+def sports_results_data() -> list[dict]:
+    """مباريات اليوم المنتهية فقط، بطلب واحد وفلترة الأولويات نفسها."""
+    finished = [
+        item for item in _today_fixtures()
+        if item.get("fixture", {}).get("status", {}).get("short") in ("FT", "AET", "PEN")
+        and item.get("goals", {}).get("home") is not None
+        and item.get("goals", {}).get("away") is not None
+    ]
+    return _select_fixtures(finished)
+
+
+def _result_context(item: dict) -> str:
+    teams, goals = item.get("teams", {}), item.get("goals", {})
+    home = team_ar(teams.get("home", {}).get("name", "?"))
+    away = team_ar(teams.get("away", {}).get("name", "?"))
+    league = league_ar(item.get("league", {}).get("name", ""))
+    if goals.get("home") == goals.get("away"):
+        return f"تعادل في {league} بين {home} و{away}."
+    winner = home if (goals.get("home") or 0) > (goals.get("away") or 0) else away
+    return f"{winner} حسم مواجهة {league}."
+
+
+def results_caption(fixtures: list[dict]) -> str:
+    lines = [f"⚽ حصيلة السهرة — {arabic_date(datetime.now(TZ))}", ""]
+    if fixtures:
+        lines.extend(_fixture_line(item) for item in fixtures[:5])
+        lines.extend(["", _result_context(fixtures[0])])
+    else:
+        lines.append("لا نتائج منتهية بعد في مباريات اليوم ذات الأولوية.")
+    lines.extend(["", "المصدر: API-Football", "#رياضة #الكابتن"])
+    return "\n".join(lines)
+
+
 def _fixture_line(item: dict) -> str:
     fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
     kickoff = fixture.get("date", "")[11:16]
@@ -615,7 +807,8 @@ def _download_image(url: str):
         return None
 
 
-def render_sports_card(fixtures: list[dict]) -> bytes:
+def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مباريات اليوم",
+                       featured_label: str = "مباراة اليوم", sample: bool = False) -> bytes:
     from PIL import Image, ImageDraw, ImageFont
 
     def font(size: int, weight: int = 900):
@@ -663,7 +856,7 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
         img.paste(logo, (cx - logo.width // 2, cy - logo.height // 2), logo)
 
     now = datetime.now(TZ)
-    rtl((CARD_W - 64, 50), "الكابتن | مباريات اليوم", font(46), (255, 255, 255))
+    rtl((CARD_W - 64, 50), title, font(46), (255, 255, 255))
     rtl((CARD_W - 64, 118), arabic_date(now), font(34, 700), (196, 240, 214))
     d.text((64, 56), "Random ideas", font=font(34), fill=(255, 214, 140), anchor="la")
     rtl((196, 108), "النشرة الذكية", font(30, 700), (196, 240, 214))
@@ -696,7 +889,7 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
         d = ImageDraw.Draw(img)
         d.rounded_rectangle([48, 196, CARD_W - 48, 596], 38,
                             outline=(255, 255, 255, 100), width=2)
-        rtl((CARD_W - 92, 222), f"مباراة اليوم · {league_ar(f_league.get('name', ''))}",
+        rtl((CARD_W - 92, 222), f"{featured_label} · {league_ar(f_league.get('name', ''))}",
             font(34), (255, 214, 140))
         logo_circle(250, 400, 104, home.get("logo", ""), home.get("name", "?"))
         logo_circle(CARD_W - 250, 400, 104, away.get("logo", ""), away.get("name", "?"))
@@ -736,17 +929,129 @@ def render_sports_card(fixtures: list[dict]) -> bytes:
                    (255, 255, 255), anchor="ma")
             y += 112
 
-    rtl((CARD_W - 64, CARD_H - 58), "المصدر: API-Football · #رياضة",
+    rtl((CARD_W - 64, CARD_H - 58), "المصدر: API-Football · @RandomIdeasLiveDz",
         font(28, 700), (220, 248, 232))
+    if sample:
+        d.rounded_rectangle([48, CARD_H - 126, 330, CARD_H - 64], 24, fill=(240, 170, 60))
+        rtl((306, CARD_H - 118), "نموذج تجريبي", font(30), (40, 26, 4))
     buffer = io.BytesIO()
     img.convert("RGB").save(buffer, "JPEG", quality=92)
     return buffer.getvalue()
+
+
+
+def render_wamda_card(title: str, badge: str, lines: list[str], why: str,
+                      source: str, date_text: str, sample: bool = False) -> bytes:
+    """بطاقة ومضة البنفسجية: شارة وعنوان عربي وثلاثة أسطر و«لماذا يهمك؟»."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    def font(size: int, weight: int = 900):
+        face = ImageFont.truetype(_font_path(), size)
+        face.set_variation_by_axes([weight, 0])
+        return face
+
+    top, mid, bot = (15, 10, 30), (76, 29, 149), (124, 58, 237)
+    img = Image.new("RGB", (CARD_W, CARD_H))
+    px = img.load()
+    for y in range(CARD_H):
+        t = y / CARD_H
+        if t < 0.65:
+            k = t / 0.65
+            color = tuple(int(top[i] + (mid[i] - top[i]) * k) for i in range(3))
+        else:
+            k = (t - 0.65) / 0.35
+            color = tuple(int(mid[i] + (bot[i] - mid[i]) * k) for i in range(3))
+        for x in range(0, CARD_W, 4):
+            for dx in range(4):
+                px[x + dx, y] = color
+    img = img.convert("RGBA")
+    overlay = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    rng = random.Random(11)
+    for _ in range(110):  # نجوم/عقد شبكة عصبية خفيفة
+        x, y = rng.randint(0, CARD_W), rng.randint(0, CARD_H)
+        r = rng.choice((2, 3, 3, 5))
+        od.ellipse([x, y, x + r, y + r], fill=(216, 180, 254, rng.randint(40, 130)))
+    for _ in range(26):
+        x1, y1 = rng.randint(0, CARD_W), rng.randint(0, 520)
+        x2, y2 = x1 + rng.randint(-190, 190), y1 + rng.randint(-90, 150)
+        od.line([x1, y1, x2, y2], fill=(196, 141, 253, 46), width=2)
+    img = Image.alpha_composite(img, overlay)
+    d = ImageDraw.Draw(img)
+
+    def rtl(xy, text, fnt, fill, anchor="ra"):
+        d.text(xy, text, font=fnt, fill=fill, anchor=anchor, direction="rtl", language="ar")
+
+    def wrap(text: str, fnt, max_width: int, max_lines: int) -> list[str]:
+        words, out, current = text.split(), [], ""
+        for word in words:
+            trial = f"{current} {word}".strip()
+            if d.textlength(trial, font=fnt, direction="rtl", language="ar") <= max_width:
+                current = trial
+            else:
+                if current:
+                    out.append(current)
+                current = word
+                if len(out) >= max_lines:
+                    break
+        if current and len(out) < max_lines:
+            out.append(current)
+        return out[:max_lines]
+
+    rtl((CARD_W - 64, 50), "ومضة | تقنية وذكاء اصطناعي", font(42), (255, 255, 255))
+    d.text((64, 56), "Random ideas", font=font(34), fill=(255, 214, 140), anchor="la")
+    rtl((196, 108), "النشرة الذكية", font(30, 700), (233, 213, 255))
+
+    # شارة التصنيف
+    badge_w = int(d.textlength(badge, font=font(36), direction="rtl", language="ar")) + 64
+    d.rounded_rectangle([CARD_W - 64 - badge_w, 176, CARD_W - 64, 244], 34,
+                        fill=(255, 214, 140))
+    rtl((CARD_W - 96, 188), badge, font(36), (59, 20, 110))
+
+    y = 300
+    for line in wrap(title, font(64), CARD_W - 128, 3):
+        rtl((CARD_W - 64, y), line, font(64), (255, 255, 255))
+        y += 92
+
+    y += 26
+    for entry in lines[:3]:
+        d.ellipse([CARD_W - 96, y + 18, CARD_W - 72, y + 42], fill=(255, 214, 140))
+        for line in wrap(entry, font(38, 700), CARD_W - 220, 2):
+            rtl((CARD_W - 124, y), line, font(38, 700), (243, 232, 255))
+            y += 56
+        y += 22
+
+    box_y = max(y + 18, 980)
+    d.rounded_rectangle([48, box_y, CARD_W - 48, box_y + 196], 34,
+                        fill=(38, 16, 84), outline=(255, 255, 255, 110), width=2)
+    rtl((CARD_W - 92, box_y + 22), "لماذا يهمك؟", font(40), (255, 214, 140))
+    wy = box_y + 86
+    for line in wrap(why, font(36, 700), CARD_W - 184, 2):
+        rtl((CARD_W - 92, wy), line, font(36, 700), (255, 255, 255))
+        wy += 52
+
+    rtl((CARD_W - 64, CARD_H - 58), f"المصدر: {source} · {date_text}",
+        font(28, 700), (243, 232, 255))
+    d.text((64, CARD_H - 58), "@RandomIdeasLiveDz", font=font(28, 700),
+           fill=(255, 214, 140), anchor="la")
+    if sample:
+        d.rounded_rectangle([48, 176, 330, 238], 24, fill=(240, 170, 60))
+        rtl((306, 184), "نموذج تجريبي", font(30), (40, 26, 4))
+    buffer = io.BytesIO()
+    img.convert("RGB").save(buffer, "JPEG", quality=92)
+    return buffer.getvalue()
+
+
+def render_results_card(fixtures: list[dict], sample: bool = False) -> bytes:
+    return render_sports_card(fixtures, title="الكابتن | حصيلة السهرة",
+                              featured_label="نتيجة السهرة", sample=sample)
 
 
 BOT_TOKEN_ENV = {
     "weather": "WEATHER_BOT_TOKEN",
     "tech": "TECH_BOT_TOKEN",
     "sports": "SPORTS_BOT_TOKEN",
+    "results": "SPORTS_BOT_TOKEN",
 }
 
 
@@ -779,7 +1084,7 @@ def send_telegram(section: str, channel: str, text: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="بوتات النشرة الذكية — نموذج أولي")
-    parser.add_argument("section", choices=["weather", "tech", "sports"])
+    parser.add_argument("section", choices=["weather", "tech", "sports", "results"])
     parser.add_argument("--send", action="store_true", help="انشر فعليًا بدل الطباعة")
     parser.add_argument("--channel", help="اسم القناة المؤكد، مثل @RandomIdeasLiveDz")
     args = parser.parse_args()
@@ -807,25 +1112,28 @@ def main() -> int:
                   file=sys.stderr)
         return 0
 
-    if args.section == "sports":
-        fixtures = sports_data()
-        caption = sports_caption(fixtures)
+    if args.section in ("sports", "results"):
+        fixtures = sports_data() if args.section == "sports" else sports_results_data()
+        caption = sports_caption(fixtures) if args.section == "sports" else results_caption(fixtures)
         print(caption)
         try:
-            photo = render_sports_card(fixtures)
+            photo = (render_sports_card(fixtures) if args.section == "sports"
+                     else render_results_card(fixtures))
         except Exception as error:
             print(f"تعذر رسم بطاقة الرياضة ({error})، نعود للنص", file=sys.stderr)
             photo = None
         if photo and not args.send:
-            Path("sports-card-preview.jpg").write_bytes(photo)
-            print("حُفظت البطاقة في sports-card-preview.jpg", file=sys.stderr)
+            preview = ("sports-card-preview.jpg" if args.section == "sports"
+                       else "results-card-preview.jpg")
+            Path(preview).write_bytes(photo)
+            print(f"حُفظت البطاقة في {preview}", file=sys.stderr)
         if args.send:
             if not args.channel:
                 raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
             if photo:
-                result = send_telegram_photo("sports", args.channel, photo, caption)
+                result = send_telegram_photo(args.section, args.channel, photo, caption)
             else:
-                result = send_telegram("sports", args.channel, caption)
+                result = send_telegram(args.section, args.channel, caption)
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
         return 0
