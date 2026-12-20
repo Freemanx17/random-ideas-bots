@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""نموذج أولي جاف لقناة النشرة الذكية.
+"""بوتات قناة النشرة الذكية.
 
-الافتراضي: جلب وتنسيق وطباعة فقط، دون نشر.
-النشر لا يحدث إلا بخيار --send مع توكن البوت في متغير بيئة
-واسم قناة مؤكد صراحة في سطر الأوامر.
+الافتراضي: جلب وتنسيق وطباعة ما سيُنشر، دون نشر.
+النشر الآلي لا يحدث إلا بخيار --send مع توكن البوت في متغير بيئة
+واسم قناة مؤكد صراحة في سطر الأوامر. ومضة والمدار ينشر كل منهما
+منشورًا واحدًا كحد أقصى لكل تشغيل، من مصادر رسمية فقط وبحواجز أمان.
 """
 
 from __future__ import annotations
@@ -347,8 +348,28 @@ def _gdelt_candidates() -> tuple[list[dict], str]:
     return items, ""
 
 
-def tech_candidates(limit: int = 8) -> str:
-    """مرشحون للمراجعة البشرية فقط: RSS رسمي أولًا، وGDELT ثانوي عند الحاجة."""
+# ---------- النشر الآلي الآمن: ومضة والمدار ----------
+# قرار Free في 20 ديسمبر 2026: البوتات تجلب وتنشر تلقائيًا حتى لا يزيد
+# الضغط عليه وعلى welly. الحواجز: مصادر رسمية فقط، منشور واحد لكل تشغيل،
+# نقاط دنيا وإلا لا نشر، منع تكرار، رفض مواضيع حساسة، وإشعار صامت.
+MIN_AUTO_SCORE = {"tech": 8, "space": 8}
+BLOCKED_PATTERNS = [
+    r"\brumou?rs?\b", r"\bleaks?\b", r"\bleaked\b", r"\bscandal\b",
+    r"\bwar\b", r"\bkill(s|ed|ing)?\b", r"\bmurder\b", r"\bsuicide\b",
+    r"\bbetting\b", r"\bgambling\b", r"\bodds\b", r"\bcrypto\b",
+    r"\bbitcoin\b", r"\bethereum\b", r"guaranteed profit",
+    "إشاعة", "تسريب", "فضيحة", "حرب", "قتل", "انتحار", "مراهنة",
+    "عملات واعدة", "ربح مضمون",
+]
+
+
+def _is_blocked(item: dict) -> bool:
+    haystack = f"{item['title']} {item.get('summary', '')}".casefold()
+    return any(re.search(pattern, haystack) for pattern in BLOCKED_PATTERNS)
+
+
+def _tech_pool() -> tuple[list[dict], list[str]]:
+    """مرشحو ومضة من RSS رسمي فقط، مرتبين بالنقاط، دون GDELT في النشر الآلي."""
     now = datetime.now(TZ)
     notes: list[str] = []
     pool: list[dict] = []
@@ -364,42 +385,171 @@ def tech_candidates(limit: int = 8) -> str:
             notes.append(f"خلاصة {feed.get('name', '?')} تعذرت: {error}")
     fresh = [item for item in pool
              if item["moment"] is None or now - item["moment"] <= timedelta(days=7)]
-    if len(fresh) < 3:
-        gdelt, note = _gdelt_candidates()
-        fresh.extend(gdelt)
-        if note:
-            notes.append(note)
+    for item in fresh:
+        item["score"] = _score_candidate(item, now)
+        item["badge"] = _badge_for(item)
+    fresh.sort(key=lambda item: item["score"], reverse=True)
+    return fresh, notes
 
+
+def _space_pool() -> tuple[list[dict], list[str]]:
+    now = datetime.now(TZ)
+    notes: list[str] = []
+    pool: list[dict] = []
+    for feed in SPACE_FEEDS:
+        try:
+            pool.extend(_feed_items(feed)[:20])
+        except Exception as error:
+            notes.append(f"خلاصة {feed['name']} تعذرت: {error}")
+    fresh = [item for item in pool
+             if item["moment"] is None or now - item["moment"] <= timedelta(days=14)]
+    for item in fresh:
+        item["score"] = _space_score(item, now)
+        item["badge"] = _space_badge(item)
+    fresh.sort(key=lambda item: item["score"], reverse=True)
+    return fresh, notes
+
+
+def _pick_auto(section: str) -> tuple[dict | None, list[str]]:
+    """أفضل مرشح واحد آمن وغير مكرر وفوق النقاط الدنيا، أو None بهدوء."""
+    pool, notes = _tech_pool() if section == "tech" else _space_pool()
     state = load_state()
-    seen = set(state.get("seen", []))
-    ranked = sorted(fresh, key=lambda item: _score_candidate(item, now), reverse=True)
-    lines = ["مرشحو ومضة — للمراجعة البشرية والتلخيص بالعربية فقط، لا نشر آلي أبدًا", ""]
-    accepted_titles: list[str] = []
-    accepted = 0
-    for item in ranked:
+    seen_key = "seen" if section == "tech" else "seen_space"
+    seen = set(state.get(seen_key, []))
+    kept_titles: list[str] = []
+    for item in pool:
         mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
-        if mark in seen:
+        if mark in seen or _is_blocked(item):
             continue
-        if any(_title_similar(item["title"], kept) for kept in accepted_titles):
+        if any(_title_similar(item["title"], kept) for kept in kept_titles):
             continue
-        seen.add(mark)
-        accepted_titles.append(item["title"])
-        accepted += 1
-        when = item["moment"].strftime("%Y-%m-%d %H:%M") if item["moment"] else "وقت غير مذكور"
-        lines.append(f"{accepted}. [{_badge_for(item)}] (نقاط {_score_candidate(item, now)}) {item['title']}")
-        lines.append(f"   المصدر: {item['source']} · {when} بتوقيت الجزائر")
-        lines.append(f"   {item['url']}")
-        if item.get("summary"):
-            lines.append(f"   للتحقق: {item['summary']}")
-        if accepted >= limit:
-            break
-    if accepted == 0:
-        lines.append("لا مرشح جديد بعد منع التكرار وفلترة الحداثة.")
-    for note in notes:
-        lines.append(f"ملاحظة: {note}")
-    state["seen"] = sorted(seen)[-500:]
+        kept_titles.append(item["title"])
+        if item["score"] < MIN_AUTO_SCORE[section]:
+            notes.append(
+                f"أفضل مرشح آمن نقاطه {item['score']} دون الحد "
+                f"{MIN_AUTO_SCORE[section]}، لا نشر هذه الدورة.")
+            return None, notes
+        item["mark"] = mark
+        return item, notes
+    notes.append("لا مرشح جديد آمن بعد منع التكرار والحواجز، لا نشر هذه الدورة.")
+    return None, notes
+
+
+def _arabic_title(section: str, item: dict) -> str:
+    """عنوان عربي قالبـي صادق لا يخترع حقائق؛ الأصلي يبقى في التعليق."""
+    haystack = item["title"].casefold()
+    source, badge = item["source"], item["badge"]
+    if section == "tech":
+        if "arabic" in haystack:
+            return "دعم جديد للعربية في أدوات الذكاء الاصطناعي"
+        if "vulnerability" in haystack or "security" in haystack:
+            return "تنبيه أمني مهم من مصدر رسمي"
+        if badge == "أداة مجانية":
+            return f"أداة مجانية جديدة من {source} تستحق التجربة"
+        if badge == "إطلاق":
+            return f"إطلاق جديد من {source} في التقنية والذكاء الاصطناعي"
+        return f"خبر تقني جديد من {source}"
+    if "apod" in haystack or "picture of the day" in haystack:
+        return "صورة اليوم من NASA: الكون في لقطة واحدة"
+    if badge == "إطلاق":
+        return "إطلاق فضائي جديد ترصده الوكالات الرسمية"
+    if badge == "اكتشاف":
+        return "اكتشاف جديد يوسع فهمنا للكون"
+    if badge == "مهمة":
+        return "مهمة فضائية جديدة من وكالة رسمية"
+    if badge == "رصد":
+        return "رصد جديد من تلسكوبات الفضاء"
+    return f"خبر جديد من عالم العلوم والفضاء عبر {source}"
+
+
+def _auto_card_text(section: str, item: dict) -> tuple[str, list[str], str]:
+    when = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
+            else "تاريخ غير مذكور")
+    if section == "tech":
+        lines = [
+            f"المصدر الرسمي: {item['source']} · {when}",
+            "العنوان الأصلي والرابط الكامل في التعليق أسفل البطاقة",
+            "مختار آليًا بنقاط أهمية وحواجز أمان ومنع تكرار",
+        ]
+        why = ("أدوات الذكاء الاصطناعي تتطور بسرعة، ومتابعة المصدر "
+               "الرسمي تختصر عليك الضجيج والإشاعات.")
+    else:
+        lines = [
+            f"المصدر الرسمي: {item['source']} · {when}",
+            "العنوان الأصلي والرابط الكامل في التعليق أسفل البطاقة",
+            "مختار آليًا بنقاط أهمية وحواجز أمان ومنع تكرار",
+        ]
+        why = ("كل رصد أو مهمة جديدة توسع فهمنا للكون والأرض، "
+               "والمصدر الرسمي يضمن الدقة.")
+    return _arabic_title(section, item), lines, why
+
+
+def _auto_caption(section: str, item: dict, arabic_title: str) -> str:
+    when = (item["moment"].strftime("%Y-%m-%d %H:%M") if item.get("moment")
+            else "وقت غير مذكور")
+    if section == "tech":
+        head, tag = "⚡ ومضة | تقنية وذكاء اصطناعي", "#ومضة #تقنية"
+    else:
+        head, tag = "🛰️ المدار | علوم وفضاء", "#المدار #فضاء"
+    return "\n".join([
+        head,
+        "",
+        arabic_title,
+        f"\u2066{item['title']}\u2069",
+        "",
+        f"المصدر: {item['source']} · {when} بتوقيت الجزائر",
+        item["url"],
+        tag,
+    ])
+
+
+def _mark_seen(section: str, item: dict) -> None:
+    state = load_state()
+    seen_key = "seen" if section == "tech" else "seen_space"
+    seen = set(state.get(seen_key, []))
+    seen.add(item["mark"])
+    state[seen_key] = sorted(seen)[-500:]
     save_state(state)
-    return "\n".join(lines)
+
+
+def run_auto_section(section: str, send: bool, channel: str | None) -> int:
+    """تشغيل آلي واحد: اختيار، بطاقة أو نص بديل، نشر صامت عند --send فقط."""
+    item, notes = _pick_auto(section)
+    for note in notes:
+        print(f"ملاحظة: {note}", file=sys.stderr)
+    if item is None:
+        print("لا نشر هذه الدورة بهدوء.")
+        return 0
+    title, lines, why = _auto_card_text(section, item)
+    caption = _auto_caption(section, item, title)
+    date_text = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
+                 else "تاريخ غير مذكور")
+    print(f"[{item['badge']}] نقاط {item['score']} — ما سيُنشر:")
+    print(caption)
+    try:
+        render = render_wamda_card if section == "tech" else render_madar_card
+        photo = render(title, item["badge"], lines, why, item["source"], date_text)
+    except Exception as error:
+        print(f"تعذر رسم البطاقة ({error})، ننشر نصًا مرتبًا بدل التعطل",
+              file=sys.stderr)
+        photo = None
+    if not send:
+        if photo:
+            preview = f"{section}-auto-preview.jpg"
+            Path(preview).write_bytes(photo)
+            print(f"حُفظت معاينة البطاقة في {preview} (اختبار جاف، لا نشر)",
+                  file=sys.stderr)
+        return 0
+    if not channel:
+        raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+    if photo:
+        result = send_telegram_photo(section, channel, photo, caption)
+    else:
+        result = send_telegram(section, channel, caption)
+    _mark_seen(section, item)  # لا يُعلَّم مكررًا إلا بعد نجاح النشر فعلًا
+    print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
+          file=sys.stderr)
+    return 0
 
 
 # ---------- بطاقة الطقس البصرية ----------
@@ -1096,50 +1246,6 @@ def _space_badge(item: dict) -> str:
     return "علوم"
 
 
-def space_candidates(limit: int = 8) -> str:
-    """مرشحو المدار للمراجعة البشرية فقط من RSS رسمي NASA وESA."""
-    now = datetime.now(TZ)
-    notes: list[str] = []
-    pool: list[dict] = []
-    for feed in SPACE_FEEDS:
-        try:
-            pool.extend(_feed_items(feed)[:20])
-        except Exception as error:
-            notes.append(f"خلاصة {feed['name']} تعذرت: {error}")
-    fresh = [item for item in pool
-             if item["moment"] is None or now - item["moment"] <= timedelta(days=14)]
-    state = load_state()
-    seen = set(state.get("seen_space", []))
-    ranked = sorted(fresh, key=lambda item: _space_score(item, now), reverse=True)
-    lines = ["مرشحو المدار — للمراجعة البشرية والتلخيص بالعربية فقط، لا نشر آلي أبدًا", ""]
-    accepted_titles: list[str] = []
-    accepted = 0
-    for item in ranked:
-        mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
-        if mark in seen:
-            continue
-        if any(_title_similar(item["title"], kept) for kept in accepted_titles):
-            continue
-        seen.add(mark)
-        accepted_titles.append(item["title"])
-        accepted += 1
-        when = item["moment"].strftime("%Y-%m-%d %H:%M") if item["moment"] else "وقت غير مذكور"
-        lines.append(f"{accepted}. [{_space_badge(item)}] (نقاط {_space_score(item, now)}) {item['title']}")
-        lines.append(f"   المصدر: {item['source']} · {when} بتوقيت الجزائر")
-        lines.append(f"   {item['url']}")
-        if item.get("summary"):
-            lines.append(f"   للتحقق: {item['summary']}")
-        if accepted >= limit:
-            break
-    if accepted == 0:
-        lines.append("لا مرشح جديد بعد منع التكرار وفلترة الحداثة.")
-    for note in notes:
-        lines.append(f"ملاحظة: {note}")
-    state["seen_space"] = sorted(seen)[-500:]
-    save_state(state)
-    return "\n".join(lines)
-
-
 def render_madar_card(title: str, badge: str, lines: list[str], why: str,
                       source: str, date_text: str, sample: bool = False) -> bytes:
     """بطاقة المدار الكحلية السماوية: شارة وعنوان وثلاثة أسطر و«لماذا يهمك؟»."""
@@ -1250,9 +1356,10 @@ def render_madar_card(title: str, badge: str, lines: list[str], why: str,
 
 BOT_TOKEN_ENV = {
     "weather": "WEATHER_BOT_TOKEN",
-    "tech": "TECH_BOT_TOKEN",
+    "tech": "WAMDATECHDZBOT",
     "sports": "SPORTS_BOT_TOKEN",
     "results": "SPORTS_BOT_TOKEN",
+    "space": "MADARSPACEDZBOT",
 }
 
 
@@ -1339,16 +1446,9 @@ def main() -> int:
                   file=sys.stderr)
         return 0
 
-    if args.section == "space":
-        print(space_candidates())
-        if args.send:
-            raise SystemExit("قسم المدار مرشحون للمراجعة فقط، ولا يُنشر مباشرة")
-        return 0
+    if args.section in ("tech", "space"):
+        return run_auto_section(args.section, args.send, args.channel)
 
-    text = tech_candidates()
-    print(text)
-    if args.send:
-        raise SystemExit("قسم التقنية مرشحون للمراجعة فقط، ولا يُنشر مباشرة")
     return 0
 
 
