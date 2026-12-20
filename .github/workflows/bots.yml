@@ -1,0 +1,49 @@
+name: بوتات النشرة الذكية
+
+on:
+  schedule:
+    # 07:00 بتوقيت الجزائر (UTC+1) = 06:00 UTC: نشرة الطقس الصباحية
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      section:
+        description: "القسم"
+        required: true
+        default: weather
+        type: choice
+        options:
+          - weather
+          - tech
+          - sports
+      send:
+        description: "نشر فعلي في القناة؟ (tech للمراجعة فقط دائمًا)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      WEATHER_BOT_TOKEN: ${{ secrets.WEATHER_BOT_TOKEN }}
+      TECH_BOT_TOKEN: ${{ secrets.TECH_BOT_TOKEN }}
+      SPORTS_BOT_TOKEN: ${{ secrets.SPORTS_BOT_TOKEN }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      SECTION: ${{ inputs.section || 'weather' }}
+      SEND: ${{ github.event_name == 'schedule' || inputs.send }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: تشغيل البوت
+        run: |
+          if [ "$SEND" = "true" ] && [ "$SECTION" != "tech" ]; then
+            python3 bots.py "$SECTION" --send --channel @RandomIdeasLiveDz
+          else
+            python3 bots.py "$SECTION"
+          fi
