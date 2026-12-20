@@ -31,6 +31,9 @@ on:
 
 permissions:
   contents: read
+concurrency:
+    group: bots-state
+  cancel-in-progress: false
 
 jobs:
   run-bot:
