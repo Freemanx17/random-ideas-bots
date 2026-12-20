@@ -2,9 +2,13 @@ name: بوتات النشرة الذكية
 
 on:
   schedule:
-    # 06:57 بتوقيت الجزائر (UTC+1) = 05:57 UTC: نشرة الطقس الصباحية
+    # 06:57 بتوقيت الجزائر: نشرة الطقس الصباحية
     - cron: "57 5 * * *"
-    # 23:10 بتوقيت الجزائر (UTC+1) = 22:10 UTC: حصيلة سهرة الكابتن
+    # 13:27 بتوقيت الجزائر: ومضة تقنية وذكاء اصطناعي
+    - cron: "27 12 * * *"
+    # 16:57 بتوقيت الجزائر: المدار علوم وفضاء
+    - cron: "57 15 * * *"
+    # 23:10 بتوقيت الجزائر: حصيلة سهرة الكابتن
     - cron: "10 22 * * *"
   workflow_dispatch:
     inputs:
@@ -16,10 +20,11 @@ on:
         options:
           - weather
           - tech
+          - space
           - sports
           - results
       send:
-        description: "نشر فعلي في القناة؟ (tech للمراجعة فقط دائمًا)"
+        description: "نشر فعلي في القناة؟"
         required: true
         default: false
         type: boolean
@@ -33,21 +38,29 @@ jobs:
     timeout-minutes: 5
     env:
       WEATHER_BOT_TOKEN: ${{ secrets.RANDOMIDEASWEATHERBOT }}
-      TECH_BOT_TOKEN: ${{ secrets.WAMDATECHDZBOT }}
+      WAMDATECHDZBOT: ${{ secrets.WAMDATECHDZBOT }}
       SPORTS_BOT_TOKEN: ${{ secrets.CAPTAINSPORTSDZBOT }}
+      MADARSPACEDZBOT: ${{ secrets.MADARSPACEDZBOT }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-      SECTION: ${{ github.event.schedule == '10 22 * * *' && 'results' || inputs.section || 'weather' }}
+      SECTION: ${{ github.event.schedule == '27 12 * * *' && 'tech' || github.event.schedule == '57 15 * * *' && 'space' || github.event.schedule == '10 22 * * *' && 'results' || inputs.section || 'weather' }}
       SEND: ${{ github.event_name == 'schedule' || inputs.send }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: استعادة حالة منع التكرار
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: bots-state-${{ github.run_id }}
+          restore-keys: |
+            bots-state-
       - name: تثبيت مكتبة رسم البطاقات
         run: pip install --quiet pillow
       - name: تشغيل البوت
         run: |
-          if [ "$SEND" = "true" ] && [ "$SECTION" != "tech" ]; then
+          if [ "$SEND" = "true" ]; then
             python3 bots.py "$SECTION" --send --channel @RandomIdeasLiveDz
           else
             python3 bots.py "$SECTION"
