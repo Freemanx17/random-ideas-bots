@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
 import io
 import math
 import random
@@ -242,7 +243,7 @@ def _fetch_bytes(url: str) -> bytes:
 
 
 def _clean_html(text: str) -> str:
-    text = re.sub(r"<[^>]+>", " ", text or "")
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text or ""))
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -1047,6 +1048,206 @@ def render_results_card(fixtures: list[dict], sample: bool = False) -> bytes:
                               featured_label="نتيجة السهرة", sample=sample)
 
 
+
+# ---------- المدار | علوم وفضاء ----------
+SPACE_FEEDS = [
+    {"name": "NASA", "url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+     "base_score": 4},
+    {"name": "ESA Space Science",
+     "url": "https://www.esa.int/rssfeed/Our_Activities/Space_Science",
+     "base_score": 4},
+]
+SPACE_KEYWORDS = {
+    "launch": 3, "mission": 3, "telescope": 3, "discovery": 3,
+    "discovers": 3, "mars": 2, "moon": 2, "planet": 2, "galaxy": 2,
+    "black hole": 3, "asteroid": 2, "satellite": 2, "crew": 2,
+    "artemis": 3, "eclipse": 3, "comet": 2, "exoplanet": 3,
+}
+SPACE_BADGES = [
+    ("إطلاق", ("launch", "liftoff", "crew")),
+    ("اكتشاف", ("discovery", "discovers", "found", "detected")),
+    ("مهمة", ("mission", "artemis", "probe", "rover")),
+    ("رصد", ("telescope", "eclipse", "comet", "asteroid")),
+]
+
+
+def _space_score(item: dict, now: datetime) -> int:
+    haystack = f"{item['title']} {item.get('summary', '')}".casefold()
+    score = item.get("base", 4)
+    score += sum(points for word, points in SPACE_KEYWORDS.items()
+                 if word in haystack)
+    moment = item.get("moment")
+    if moment is not None:
+        age = now - moment
+        if age <= timedelta(hours=24):
+            score += 2
+        elif age <= timedelta(hours=72):
+            score += 1
+        elif age > timedelta(days=14):
+            score -= 4
+    return score
+
+
+def _space_badge(item: dict) -> str:
+    haystack = item["title"].casefold()
+    for badge, hints in SPACE_BADGES:
+        if any(hint in haystack for hint in hints):
+            return badge
+    return "علوم"
+
+
+def space_candidates(limit: int = 8) -> str:
+    """مرشحو المدار للمراجعة البشرية فقط من RSS رسمي NASA وESA."""
+    now = datetime.now(TZ)
+    notes: list[str] = []
+    pool: list[dict] = []
+    for feed in SPACE_FEEDS:
+        try:
+            pool.extend(_feed_items(feed)[:20])
+        except Exception as error:
+            notes.append(f"خلاصة {feed['name']} تعذرت: {error}")
+    fresh = [item for item in pool
+             if item["moment"] is None or now - item["moment"] <= timedelta(days=14)]
+    state = load_state()
+    seen = set(state.get("seen_space", []))
+    ranked = sorted(fresh, key=lambda item: _space_score(item, now), reverse=True)
+    lines = ["مرشحو المدار — للمراجعة البشرية والتلخيص بالعربية فقط، لا نشر آلي أبدًا", ""]
+    accepted_titles: list[str] = []
+    accepted = 0
+    for item in ranked:
+        mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
+        if mark in seen:
+            continue
+        if any(_title_similar(item["title"], kept) for kept in accepted_titles):
+            continue
+        seen.add(mark)
+        accepted_titles.append(item["title"])
+        accepted += 1
+        when = item["moment"].strftime("%Y-%m-%d %H:%M") if item["moment"] else "وقت غير مذكور"
+        lines.append(f"{accepted}. [{_space_badge(item)}] (نقاط {_space_score(item, now)}) {item['title']}")
+        lines.append(f"   المصدر: {item['source']} · {when} بتوقيت الجزائر")
+        lines.append(f"   {item['url']}")
+        if item.get("summary"):
+            lines.append(f"   للتحقق: {item['summary']}")
+        if accepted >= limit:
+            break
+    if accepted == 0:
+        lines.append("لا مرشح جديد بعد منع التكرار وفلترة الحداثة.")
+    for note in notes:
+        lines.append(f"ملاحظة: {note}")
+    state["seen_space"] = sorted(seen)[-500:]
+    save_state(state)
+    return "\n".join(lines)
+
+
+def render_madar_card(title: str, badge: str, lines: list[str], why: str,
+                      source: str, date_text: str, sample: bool = False) -> bytes:
+    """بطاقة المدار الكحلية السماوية: شارة وعنوان وثلاثة أسطر و«لماذا يهمك؟»."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    def font(size: int, weight: int = 900):
+        face = ImageFont.truetype(_font_path(), size)
+        face.set_variation_by_axes([weight, 0])
+        return face
+
+    top, mid, bot = (4, 12, 36), (8, 47, 92), (14, 116, 144)
+    img = Image.new("RGB", (CARD_W, CARD_H))
+    px = img.load()
+    for y in range(CARD_H):
+        t = y / CARD_H
+        if t < 0.65:
+            k = t / 0.65
+            color = tuple(int(top[i] + (mid[i] - top[i]) * k) for i in range(3))
+        else:
+            k = (t - 0.65) / 0.35
+            color = tuple(int(mid[i] + (bot[i] - mid[i]) * k) for i in range(3))
+        for x in range(0, CARD_W, 4):
+            for dx in range(4):
+                px[x + dx, y] = color
+    img = img.convert("RGBA")
+    overlay = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    rng = random.Random(29)
+    for _ in range(220):  # نجوم
+        x, y = rng.randint(0, CARD_W), rng.randint(0, CARD_H)
+        r = rng.choice((2, 2, 3, 3, 5))
+        od.ellipse([x, y, x + r, y + r],
+                   fill=(186, 230, 253, rng.randint(50, 170)))
+    # كوكب وحلقة مدار في الزاوية السفلية اليسرى
+    cx, cy, pr = 170, 1120, 120
+    od.ellipse([cx - pr, cy - pr, cx + pr, cy + pr], fill=(14, 116, 144, 210),
+               outline=(125, 211, 252, 220), width=4)
+    od.ellipse([cx - 70, cy - 88, cx + 10, cy - 8], fill=(56, 189, 248, 150))
+    for ring_w, alpha in ((330, 200), (400, 110)):
+        od.arc([cx - ring_w // 2, cy - 62, cx + ring_w // 2, cy + 62],
+               start=8, end=172, fill=(165, 243, 252, alpha), width=7)
+        od.arc([cx - ring_w // 2, cy - 62, cx + ring_w // 2, cy + 62],
+               start=188, end=352, fill=(165, 243, 252, alpha), width=7)
+    od.ellipse([cx + 150, cy - 58, cx + 172, cy - 36], fill=(254, 240, 138, 255))
+    img = Image.alpha_composite(img, overlay)
+    d = ImageDraw.Draw(img)
+
+    def rtl(xy, text, fnt, fill, anchor="ra"):
+        d.text(xy, text, font=fnt, fill=fill, anchor=anchor, direction="rtl", language="ar")
+
+    def wrap(text: str, fnt, max_width: int, max_lines: int) -> list[str]:
+        words, out, current = text.split(), [], ""
+        for word in words:
+            trial = f"{current} {word}".strip()
+            if d.textlength(trial, font=fnt, direction="rtl", language="ar") <= max_width:
+                current = trial
+            else:
+                if current:
+                    out.append(current)
+                current = word
+                if len(out) >= max_lines:
+                    break
+        if current and len(out) < max_lines:
+            out.append(current)
+        return out[:max_lines]
+
+    rtl((CARD_W - 64, 50), "المدار | علوم وفضاء", font(44), (255, 255, 255))
+    d.text((64, 56), "Random ideas", font=font(34), fill=(254, 240, 138), anchor="la")
+    rtl((196, 108), "النشرة الذكية", font(30, 700), (186, 230, 253))
+
+    badge_w = int(d.textlength(badge, font=font(36), direction="rtl", language="ar")) + 64
+    d.rounded_rectangle([CARD_W - 64 - badge_w, 176, CARD_W - 64, 244], 34,
+                        fill=(125, 211, 252))
+    rtl((CARD_W - 96, 188), badge, font(36), (8, 47, 73))
+
+    y = 300
+    for line in wrap(title, font(64), CARD_W - 128, 3):
+        rtl((CARD_W - 64, y), line, font(64), (255, 255, 255))
+        y += 92
+    y += 26
+    for entry in lines[:3]:
+        d.ellipse([CARD_W - 96, y + 18, CARD_W - 72, y + 42], fill=(125, 211, 252))
+        for line in wrap(entry, font(38, 700), CARD_W - 220, 2):
+            rtl((CARD_W - 124, y), line, font(38, 700), (224, 242, 254))
+            y += 56
+        y += 22
+
+    box_y = max(y + 18, 940)
+    d.rounded_rectangle([48, box_y, CARD_W - 48, box_y + 196], 34,
+                        fill=(4, 24, 54), outline=(125, 211, 252, 140), width=2)
+    rtl((CARD_W - 92, box_y + 22), "لماذا يهمك؟", font(40), (254, 240, 138))
+    wy = box_y + 86
+    for line in wrap(why, font(36, 700), CARD_W - 184, 2):
+        rtl((CARD_W - 92, wy), line, font(36, 700), (255, 255, 255))
+        wy += 52
+
+    rtl((CARD_W - 64, CARD_H - 58), f"المصدر: {source} · {date_text}",
+        font(28, 700), (224, 242, 254))
+    d.text((64, CARD_H - 58), "@RandomIdeasLiveDz", font=font(28, 700),
+           fill=(254, 240, 138), anchor="la")
+    if sample:
+        d.rounded_rectangle([48, 176, 330, 238], 24, fill=(254, 240, 138))
+        rtl((306, 184), "نموذج تجريبي", font(30), (66, 52, 4))
+    buffer = io.BytesIO()
+    img.convert("RGB").save(buffer, "JPEG", quality=92)
+    return buffer.getvalue()
+
+
 BOT_TOKEN_ENV = {
     "weather": "WEATHER_BOT_TOKEN",
     "tech": "TECH_BOT_TOKEN",
@@ -1084,7 +1285,7 @@ def send_telegram(section: str, channel: str, text: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="بوتات النشرة الذكية — نموذج أولي")
-    parser.add_argument("section", choices=["weather", "tech", "sports", "results"])
+    parser.add_argument("section", choices=["weather", "tech", "sports", "results", "space"])
     parser.add_argument("--send", action="store_true", help="انشر فعليًا بدل الطباعة")
     parser.add_argument("--channel", help="اسم القناة المؤكد، مثل @RandomIdeasLiveDz")
     args = parser.parse_args()
@@ -1136,6 +1337,12 @@ def main() -> int:
                 result = send_telegram(args.section, args.channel, caption)
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
+        return 0
+
+    if args.section == "space":
+        print(space_candidates())
+        if args.send:
+            raise SystemExit("قسم المدار مرشحون للمراجعة فقط، ولا يُنشر مباشرة")
         return 0
 
     text = tech_candidates()
