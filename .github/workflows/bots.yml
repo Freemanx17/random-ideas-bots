@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: تثبيت مكتبة رسم البطاقات
+        run: pip install --quiet pillow
       - name: تشغيل البوت
         run: |
           if [ "$SEND" = "true" ] && [ "$SECTION" != "tech" ]; then
