@@ -3,7 +3,7 @@ name: بوتات النشرة الذكية
 on:
   schedule:
     # 07:00 بتوقيت الجزائر (UTC+1) = 06:00 UTC: نشرة الطقس الصباحية
-    - cron: "0 6 * * *"
+    - cron: "57 5 * * *"
   workflow_dispatch:
     inputs:
       section:
