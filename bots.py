@@ -462,7 +462,54 @@ def _arabic_title(section: str, item: dict) -> str:
     return f"خبر جديد من عالم العلوم والفضاء عبر {source}"
 
 
+def _gemini_card_text(section: str, item: dict) -> tuple[str, list[str], str] | None:
+    """تلخيص عربي صادق بـGemini من نص المصدر فقط؛ None عند أي فشل."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        return None
+    prompt = (
+        "أنت محرر نشرة عربية. من العنوان والوصف التاليين فقط، دون أي حقيقة "
+        "أو رقم غير موجود فيهما، اكتب JSON فقط بالمفاتيح title وlines وwhy. "
+        "title عنوان عربي قصير صادق لا يتجاوز 70 حرفًا. lines قائمة ثلاثة "
+        "أسطر عربية قصيرة تلخص الخبر. why سطر واحد يشرح لماذا يهم القارئ "
+        "في الجزائر دون مبالغة أو وعود. لا روابط ولا هاشتاغات.\n"
+        f"المصدر: {item['source']}\nالعنوان: {item['title']}\n"
+        f"الوصف: {item.get('summary', '')[:1200]}"
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json",
+                             "temperature": 0.2, "maxOutputTokens": 600},
+    }
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.5-flash-lite:generateContent",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        text = "".join(part.get("text", "") for part in
+                       data["candidates"][0]["content"]["parts"])
+        parsed = json.loads(text)
+        title = str(parsed["title"]).strip()[:90]
+        lines = [str(line).strip()[:110] for line in parsed["lines"]][:3]
+        why = str(parsed["why"]).strip()[:180]
+        if not title or len(lines) != 3 or not all(lines) or not why:
+            return None
+        return title, lines, why
+    except Exception as error:
+        print(f"تعذر تلخيص Gemini ({type(error).__name__})، نستعمل القالب",
+              file=sys.stderr)
+        return None
+
+
 def _auto_card_text(section: str, item: dict) -> tuple[str, list[str], str]:
+    gemini = _gemini_card_text(section, item)
+    if gemini:
+        return gemini
     when = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
             else "تاريخ غير مذكور")
     if section == "tech":
