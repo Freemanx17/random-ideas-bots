@@ -32,7 +32,7 @@ on:
 permissions:
   contents: read
 concurrency:
-    group: bots-state
+ group: bots-state
   cancel-in-progress: false
 
 jobs:
