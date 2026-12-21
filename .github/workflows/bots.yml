@@ -4,6 +4,8 @@ on:
   schedule:
     # 06:57 بتوقيت الجزائر: نشرة الطقس الصباحية
     - cron: "57 5 * * *"
+    # 09:57 بتوقيت الجزائر: مواعيد الكابتن (احتياط أثناء قياس Cloudflare)
+    - cron: "57 8 * * *"
     # 13:27 بتوقيت الجزائر: ومضة تقنية وذكاء اصطناعي
     - cron: "27 12 * * *"
     # 16:57 بتوقيت الجزائر: المدار علوم وفضاء
@@ -46,7 +48,7 @@ jobs:
       MADARSPACEDZBOT: ${{ secrets.MADARSPACEDZBOT }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      SECTION: ${{ github.event.schedule == '27 12 * * *' && 'tech' || github.event.schedule == '57 15 * * *' && 'space' || github.event.schedule == '10 22 * * *' && 'results' || inputs.section || 'weather' }}
+      SECTION: ${{ github.event.schedule == '57 8 * * *' && 'sports' || github.event.schedule == '27 12 * * *' && 'tech' || github.event.schedule == '57 15 * * *' && 'space' || github.event.schedule == '10 22 * * *' && 'results' || inputs.section || 'weather' }}
       SEND: ${{ github.event_name == 'schedule' || inputs.send }}
     steps:
       - uses: actions/checkout@v4
