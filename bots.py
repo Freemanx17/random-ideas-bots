@@ -31,6 +31,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import rasid
+import wamda
 
 TZ = ZoneInfo("Africa/Algiers")
 STATE_PATH = Path(__file__).with_name("state.json")
@@ -524,8 +525,114 @@ def _mark_seen(section: str, item: dict) -> None:
     save_state(state)
 
 
+
+# ---------- ومضة الجديدة: بوابة منفعة + محرك نقاط + صياغة موثقة ----------
+# مرحلة أولى معتمدة 23 ديسمبر 2026: لا قالب عام أبدًا؛ مرشح تالٍ أو صمت.
+_WAMDA_SOURCE_NAMES = {"Claude (Anthropic)": "Claude"}
+
+
+def _wamda_llm(prompt: str) -> str:
+    """غلاف Gemini بصيغة وحدة ومضة: prompt -> نص JSON. يرفع عند غياب المفتاح."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY غير موجود")
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json",
+                             "temperature": 0.2, "maxOutputTokens": 1500},
+    }
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.5-flash-lite:generateContent",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    return "".join(part.get("text", "") for part in
+                   data["candidates"][0]["content"]["parts"])
+
+
+def _wamda_candidates() -> tuple[list, dict, list[str]]:
+    """مرشحو RSS الرسمي بعد منع التكرار والحواجز، بصيغة وحدة ومضة."""
+    pool, notes = _tech_pool()
+    state = load_state()
+    seen = set(state.get("seen", []))
+    published_titles = [str(t) for t in state.get("seen_titles", [])][-100:]
+    cands, items_by_url, kept_titles = [], {}, []
+    for item in pool:
+        mark = fingerprint(_normalize_url(item["url"]))
+        legacy_mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
+        if mark in seen or legacy_mark in seen or _is_blocked(item):
+            continue
+        if any(_title_similar(item["title"], kept)
+               for kept in published_titles + kept_titles):
+            continue
+        kept_titles.append(item["title"])
+        item["mark"], item["legacy_mark"] = mark, legacy_mark
+        items_by_url[item["url"]] = item
+        cands.append(wamda.Candidate(
+            title=item["title"], link=item["url"],
+            source=_WAMDA_SOURCE_NAMES.get(item["source"], item["source"]),
+            published=item["moment"].isoformat() if item.get("moment") else "",
+            rss_summary=item.get("summary", "")))
+    return cands, items_by_url, notes
+
+
+def run_wamda_section(send: bool, channel: str | None) -> int:
+    """ومضة: قرار بوابة ونقاط، بطاقة هوية، نشر صامت عند --send فقط، أو صمت موثق."""
+    cands, items_by_url, notes = _wamda_candidates()
+    for note in notes:
+        print(f"ملاحظة: {note}", file=sys.stderr)
+    decision = wamda.decide(cands, _wamda_llm, wamda.fetch_page_text)
+    for entry in decision.log:
+        print(f"ومضة: {entry}", file=sys.stderr)
+    if decision.mode == wamda.MODE_SILENCE or decision.fields is None:
+        print(f"ومضة: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
+        return 0
+    caption = wamda.build_caption(decision.fields, decision.article)
+    print(f"[{decision.mode}] نقاط {decision.score} — ما سيُنشر:")
+    print(caption)
+    bg = Path(__file__).with_name("assets") / "bg-wamda.jpg"
+    wamda.BACKGROUND_PATH = str(bg) if bg.exists() else None
+    try:
+        _font_path()  # تجهيز Cairo المحلي لبطاقة ومضة
+    except Exception:
+        pass
+    photo = None
+    try:
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            card_path = tmp.name
+        wamda.render_card(card_path, decision.fields, decision.article,
+                          decision.mode, decision.score)
+        photo = Path(card_path).read_bytes()
+    except Exception as error:
+        print(f"تعذر رسم بطاقة ومضة ({error})، ننشر نصًا مرتبًا بدل التعطل",
+              file=sys.stderr)
+    if not send:
+        if photo:
+            Path("tech-auto-preview.png").write_bytes(photo)
+            print("حُفظت معاينة البطاقة في tech-auto-preview.png (اختبار جاف، لا نشر)",
+                  file=sys.stderr)
+        return 0
+    if not channel:
+        raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+    if photo:
+        result = send_telegram_photo("tech", channel, photo, caption)
+    else:
+        result = send_telegram("tech", channel, caption)
+    _mark_seen("tech", items_by_url[decision.candidate.link])
+    print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
+          file=sys.stderr)
+    return 0
+
+
 def run_auto_section(section: str, send: bool, channel: str | None) -> int:
     """تشغيل آلي واحد: اختيار، بطاقة أو نص بديل، نشر صامت عند --send فقط."""
+    if section == "tech":
+        return run_wamda_section(send, channel)
     item, notes = _pick_auto(section)
     for note in notes:
         print(f"ملاحظة: {note}", file=sys.stderr)
