@@ -30,11 +30,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import gatekeeper
+import madar
 import rasid
 import wamda
 
 TZ = ZoneInfo("Africa/Algiers")
-STATE_PATH = Path(__file__).with_name("state.json")
+STATE_PATH = Path(os.environ.get("BOTS_STATE_PATH") or Path(__file__).with_name("state.json"))
 RSS_FEEDS_PATH = Path(__file__).with_name("rss_feeds.json")
 USER_AGENT = "RandomIdeasSmartBulletin/0.1 (trial; contact via channel)"
 
@@ -81,6 +83,49 @@ def arabic_date(moment: datetime) -> str:
         f"{ARABIC_WEEKDAYS[moment.weekday()]} {moment.day} "
         f"{ARABIC_MONTHS[moment.month]} {moment.year}"
     )
+
+
+# ---------- النشر المحروس: حراسة واحدة لكل الأقسام ----------
+# سياق الخانة يمرره Cloudflare عبر workflow_dispatch؛ اليدوي بلا موعد
+# يأخذ خانة manual لليوم فلا يتكرر، وforce يتجاوز القدم فقط.
+GATE = {"scheduled_at": None, "slot_key": None, "force_run": False}
+
+
+def publish(section: str, channel: str, photo: bytes | None,
+            caption: str, text: str | None = None,
+            card_texts: tuple[str, ...] = ()) -> dict:
+    """نشر واحد محروس: فلتر نص، حجز خانة، إرسال، تأكيد أو تحرير."""
+    gatekeeper.assert_clean_text(caption, text or "", *card_texts)
+    if section in ("tech", "space") and card_texts:
+        gatekeeper.assert_specific_title(card_texts[0])
+    now = datetime.now(timezone.utc)
+    scheduled_at = GATE["scheduled_at"]
+    gatekeeper.check_stale(section, scheduled_at, now, GATE["force_run"])
+    slot_key = GATE["slot_key"] or gatekeeper.default_slot_key(
+        section, scheduled_at, now)
+    store = gatekeeper.SlotStore(STATE_PATH)
+    store.reserve(slot_key, now)
+    try:
+        if photo:
+            result = send_telegram_photo(section, channel, photo, caption)
+        else:
+            result = send_telegram(section, channel, text or caption)
+    except Exception:
+        store.release(slot_key)  # فشل صريح: تحرير الحجز
+        raise
+    store.confirm(slot_key, result["result"]["message_id"])
+    return result
+
+
+def gate_silence(section: str) -> bool:
+    """فحص قدم مبكر قبل أي جلب: True يعني تخطيًا صامتًا موثقًا."""
+    try:
+        gatekeeper.check_stale(section, GATE["scheduled_at"],
+                               datetime.now(timezone.utc), GATE["force_run"])
+        return False
+    except gatekeeper.GateRejected as error:
+        print(f"حراسة: {error.reason} {error.detail}، لا نشر هذه الدورة.")
+        return True
 
 
 def weather_data() -> list[dict]:
@@ -475,7 +520,7 @@ def _auto_card_text(section: str, item: dict) -> tuple[str, list[str], str]:
         lines = [
             f"المصدر الرسمي: {item['source']} · {when}",
             "العنوان الأصلي والرابط الكامل في التعليق أسفل البطاقة",
-            "مختار آليًا بنقاط أهمية وحواجز أمان ومنع تكرار",
+            "التفاصيل الكاملة عند المصدر الرسمي في الرابط أسفل البطاقة",
         ]
         why = ("أدوات الذكاء الاصطناعي تتطور بسرعة، ومتابعة المصدر "
                "الرسمي تختصر عليك الضجيج والإشاعات.")
@@ -483,7 +528,7 @@ def _auto_card_text(section: str, item: dict) -> tuple[str, list[str], str]:
         lines = [
             f"المصدر الرسمي: {item['source']} · {when}",
             "العنوان الأصلي والرابط الكامل في التعليق أسفل البطاقة",
-            "مختار آليًا بنقاط أهمية وحواجز أمان ومنع تكرار",
+            "التفاصيل الكاملة عند المصدر الرسمي في الرابط أسفل البطاقة",
         ]
         why = ("كل رصد أو مهمة جديدة توسع فهمنا للكون والأرض، "
                "والمصدر الرسمي يضمن الدقة.")
@@ -619,11 +664,72 @@ def run_wamda_section(send: bool, channel: str | None) -> int:
         return 0
     if not channel:
         raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-    if photo:
-        result = send_telegram_photo("tech", channel, photo, caption)
-    else:
-        result = send_telegram("tech", channel, caption)
+    result = publish("tech", channel, photo, caption,
+                     card_texts=(decision.fields["arabic_title"],))
     _mark_seen("tech", items_by_url[decision.candidate.link])
+    print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
+          file=sys.stderr)
+    return 0
+
+
+def run_madar_section(send: bool, channel: str | None) -> int:
+    """المدار: بوابة أهمية وعنوان محدد باسم أو رقم، أو صمت موثق."""
+    pool, notes = _space_pool()
+    for note in notes:
+        print(f"ملاحظة: {note}", file=sys.stderr)
+    state = load_state()
+    seen = set(state.get("seen_space", []))
+    published_titles = [str(t) for t in state.get("seen_space_titles", [])][-100:]
+    cands, items_by_url, kept_titles = [], {}, []
+    for item in pool:
+        mark = fingerprint(_normalize_url(item["url"]))
+        legacy_mark = fingerprint(item["url"].split("?")[0].rstrip("/"))
+        if mark in seen or legacy_mark in seen or _is_blocked(item):
+            continue
+        if any(_title_similar(item["title"], kept)
+               for kept in published_titles + kept_titles):
+            continue
+        kept_titles.append(item["title"])
+        item["mark"], item["legacy_mark"] = mark, legacy_mark
+        items_by_url[item["url"]] = item
+        cands.append(madar.Candidate(
+            title=item["title"], link=item["url"], source=item["source"],
+            published=item["moment"].isoformat() if item.get("moment") else "",
+            summary=item.get("summary", ""), score=item["score"],
+            badge=item["badge"]))
+    decision = madar.decide(cands, _wamda_llm)
+    for entry in decision.log:
+        print(f"المدار: {entry}", file=sys.stderr)
+    if decision.mode == "silence" or decision.fields is None:
+        print(f"المدار: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
+        return 0
+    item = items_by_url[decision.candidate.link]
+    fields = decision.fields
+    caption = madar.build_caption(fields, decision.candidate)
+    date_text = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
+                 else "تاريخ غير مذكور")
+    print(f"[{item['badge']}] نقاط {item['score']} — ما سيُنشر:")
+    print(caption)
+    try:
+        photo = render_madar_card(fields["title"], item["badge"],
+                                  fields["lines"], fields["why"],
+                                  item["source"], date_text)
+    except Exception as error:
+        print(f"تعذر رسم بطاقة المدار ({error})، ننشر نصًا مرتبًا بدل التعطل",
+              file=sys.stderr)
+        photo = None
+    if not send:
+        if photo:
+            Path("space-auto-preview.jpg").write_bytes(photo)
+            print("حُفظت معاينة البطاقة في space-auto-preview.jpg "
+                  "(اختبار جاف، لا نشر)", file=sys.stderr)
+        return 0
+    if not channel:
+        raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+    result = publish("space", channel, photo, caption,
+                     card_texts=(fields["title"], *fields["lines"],
+                                 fields["why"]))
+    _mark_seen("space", item)
     print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
           file=sys.stderr)
     return 0
@@ -633,6 +739,8 @@ def run_auto_section(section: str, send: bool, channel: str | None) -> int:
     """تشغيل آلي واحد: اختيار، بطاقة أو نص بديل، نشر صامت عند --send فقط."""
     if section == "tech":
         return run_wamda_section(send, channel)
+    if section == "space":
+        return run_madar_section(send, channel)
     item, notes = _pick_auto(section)
     for note in notes:
         print(f"ملاحظة: {note}", file=sys.stderr)
@@ -1031,9 +1139,30 @@ def _today_fixtures() -> list[dict]:
     return data.get("response", []) if isinstance(data, dict) else []
 
 
+def upcoming_only(fixtures: list[dict],
+                  now: datetime | None = None) -> list[dict]:
+    """مواعيد الكابتن لمباريات تبدأ بعد الآن+15 دقيقة على الأقل."""
+    moment = now or datetime.now(TZ)
+    kept = []
+    for item in fixtures:
+        fixture = item.get("fixture", {})
+        if fixture.get("status", {}).get("short") not in ("NS", "TBD"):
+            continue
+        try:
+            kickoff = datetime.fromisoformat(
+                str(fixture.get("date", "")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=TZ)
+        if kickoff > moment + timedelta(minutes=15):
+            kept.append(item)
+    return kept
+
+
 def sports_data() -> list[dict]:
-    """مواعيد اليوم: المباريات المختارة قبل لعبها، مرتبة زمنيًا للعرض."""
-    chosen = select_captain(_today_fixtures())
+    """مواعيد اليوم: قادمة بعد الآن+15 فقط، مرتبة زمنيًا؛ فراغها صمت."""
+    chosen = select_captain(upcoming_only(_today_fixtures()))
     return sorted(chosen, key=lambda i: i.get("fixture", {}).get("date", ""))
 
 
@@ -1701,7 +1830,17 @@ def main() -> int:
     parser.add_argument("--sample", help="ملف عينة JSON للتشغيل التجريبي للراصد دون شبكة")
     parser.add_argument("--out", default="weather-card-preview.jpg",
                         help="مسار حفظ معاينة بطاقة الطقس في الوضع الجاف")
+    parser.add_argument("--scheduled-at",
+                        help="موعد الإطلاق المجدول UTC من Cloudflare")
+    parser.add_argument("--slot-key", help="مفتاح خانة منع التكرار")
+    parser.add_argument("--force-run", action="store_true",
+                        help="يدوي: تجاوز حارس القدم فقط")
     args = parser.parse_args()
+    GATE["scheduled_at"] = gatekeeper.parse_scheduled_at(args.scheduled_at)
+    GATE["slot_key"] = args.slot_key
+    GATE["force_run"] = args.force_run
+    if args.send and gate_silence(args.section):
+        return 0
 
     if args.section == "weather":
         if args.sample:
@@ -1725,10 +1864,8 @@ def main() -> int:
         if args.send:
             if not args.channel:
                 raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-            if photo:
-                result = send_telegram_photo("weather", args.channel, photo, caption)
-            else:
-                result = send_telegram("weather", args.channel, weather_post(places, moment=moment))
+            result = publish("weather", args.channel, photo, caption,
+                             text=weather_post(places, moment=moment))
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
         return 0
@@ -1754,10 +1891,7 @@ def main() -> int:
         if args.send:
             if not args.channel:
                 raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-            if photo:
-                result = send_telegram_photo(args.section, args.channel, photo, caption)
-            else:
-                result = send_telegram(args.section, args.channel, caption)
+            result = publish(args.section, args.channel, photo, caption)
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
         return 0
