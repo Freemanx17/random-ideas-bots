@@ -1,17 +1,6 @@
 name: بوتات النشرة الذكية
 
 on:
-  schedule:
-    # 06:57 بتوقيت الجزائر: نشرة الطقس الصباحية
-    - cron: "57 5 * * *"
-    # 09:57 بتوقيت الجزائر: مواعيد الكابتن (احتياط أثناء قياس Cloudflare)
-    - cron: "57 8 * * *"
-    # 13:27 بتوقيت الجزائر: ومضة تقنية وذكاء اصطناعي
-    - cron: "27 12 * * *"
-    # 16:57 بتوقيت الجزائر: المدار علوم وفضاء
-    - cron: "57 15 * * *"
-    # 23:10 بتوقيت الجزائر: حصيلة سهرة الكابتن
-    - cron: "10 22 * * *"
   workflow_dispatch:
     inputs:
       section:
@@ -30,12 +19,28 @@ on:
         required: true
         default: false
         type: boolean
+      scheduled_at:
+        description: "موعد الإطلاق المجدول UTC من Cloudflare"
+        required: false
+        default: ""
+        type: string
+      slot_key:
+        description: "مفتاح خانة منع التكرار"
+        required: false
+        default: ""
+        type: string
+      force_run:
+        description: "يدوي: تجاوز حارس القدم فقط"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+# منع تشغيلين متزامنين للقسم نفسه حتى لا يعبرا منع التكرار معًا
 concurrency:
-   group: bots-state
-   cancel-in-progress: false
+  group: publish-${{ inputs.section }}
+  cancel-in-progress: false
 
 jobs:
   run-bot:
@@ -48,8 +53,8 @@ jobs:
       MADARSPACEDZBOT: ${{ secrets.MADARSPACEDZBOT }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      SECTION: ${{ github.event.schedule == '57 8 * * *' && 'sports' || github.event.schedule == '27 12 * * *' && 'tech' || github.event.schedule == '57 15 * * *' && 'space' || github.event.schedule == '10 22 * * *' && 'results' || inputs.section || 'weather' }}
-      SEND: ${{ github.event_name == 'schedule' || inputs.send }}
+      SECTION: ${{ inputs.section }}
+      SEND: ${{ inputs.send }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -59,15 +64,26 @@ jobs:
         uses: actions/cache@v4
         with:
           path: state.json
-          key: bots-state-${{ github.run_id }}
+          key: bots-state-${{ inputs.section }}-${{ github.run_id }}
           restore-keys: |
+            bots-state-${{ inputs.section }}-
             bots-state-
       - name: تثبيت مكتبة رسم البطاقات
         run: pip install --quiet pillow
       - name: تشغيل البوت
         run: |
+          ARGS=""
+          if [ -n "${{ inputs.scheduled_at }}" ]; then
+            ARGS="$ARGS --scheduled-at ${{ inputs.scheduled_at }}"
+          fi
+          if [ -n "${{ inputs.slot_key }}" ]; then
+            ARGS="$ARGS --slot-key ${{ inputs.slot_key }}"
+          fi
+          if [ "${{ inputs.force_run }}" = "true" ]; then
+            ARGS="$ARGS --force-run"
+          fi
           if [ "$SEND" = "true" ]; then
-            python3 bots.py "$SECTION" --send --channel @RandomIdeasLiveDz
+            python3 bots.py "$SECTION" --send --channel @RandomIdeasLiveDz $ARGS
           else
-            python3 bots.py "$SECTION"
+            python3 bots.py "$SECTION" $ARGS
           fi
