@@ -370,9 +370,21 @@ def render_card(path: str, fields: dict, article: dict, mode: str, score: Option
     from PIL import Image, ImageDraw, ImageFont
     W, H = CARD_SIZE
     img = Image.new("RGB", CARD_SIZE, "#0B1226")
+    bg = None
     if BACKGROUND_PATH:
         try:
             bg = Image.open(BACKGROUND_PATH).convert("RGB")
+        except Exception:
+            bg = None
+    if bg is None:
+        try:
+            import base64, io as _io
+            from wamda_background import BACKGROUND_B64
+            bg = Image.open(_io.BytesIO(base64.b64decode(BACKGROUND_B64))).convert("RGB")
+        except Exception:
+            bg = None
+    if bg is not None:
+        try:
             scale = max(W / bg.width, H / bg.height)
             bg = bg.resize((int(bg.width * scale) + 1, int(bg.height * scale) + 1))
             x, y0 = (bg.width - W) // 2, (bg.height - H) // 2
