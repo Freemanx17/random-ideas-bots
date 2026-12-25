@@ -117,6 +117,29 @@ def publish(section: str, channel: str, photo: bytes | None,
     return result
 
 
+# رفض منطقي يخص هذا المرشح وحده: يُتخطى ويُجرَّب التالي.
+# أما القدم والخانة المكررة فيخصان الدورة كلها: صمت موثق فورًا.
+CANDIDATE_GATE_REASONS = {"INTERNAL_TEXT", "GENERIC_TITLE"}
+
+
+def try_publish(section: str, channel: str, photo: bytes | None,
+                caption: str, text: str | None = None,
+                card_texts: tuple[str, ...] = ()):
+    """publish دون انهيار عند رفض الحراسة المنطقي.
+
+    يرجع (النتيجة، None) عند النجاح أو (None، GateRejected) عند الرفض.
+    العطل التقني الحقيقي (فشل إرسال تليغرام مثلًا) يبقى استثناءً ظاهرًا.
+    ملاحظة الخانة: الفحوص المنطقية في publish قبل حجز pending أصلًا،
+    فلا حجز يُحرَّر عندها؛ ورفض DUPLICATE_SLOT لا يحرر حجز غيرنا؛
+    والحجز الذي أخذناه نحن يُحرَّر عند فشل الإرسال الصريح داخل publish.
+    """
+    try:
+        return publish(section, channel, photo, caption, text=text,
+                       card_texts=card_texts), None
+    except gatekeeper.GateRejected as error:
+        return None, error
+
+
 def gate_silence(section: str) -> bool:
     """فحص قدم مبكر قبل أي جلب: True يعني تخطيًا صامتًا موثقًا."""
     try:
@@ -626,54 +649,89 @@ def _wamda_candidates() -> tuple[list, dict, list[str]]:
 
 
 def run_wamda_section(send: bool, channel: str | None) -> int:
-    """ومضة: قرار بوابة ونقاط، بطاقة هوية، نشر صامت عند --send فقط، أو صمت موثق."""
+    """ومضة: قرار بوابة ونقاط، بطاقة هوية، نشر صامت عند --send فقط، أو صمت موثق.
+
+    رفض الحراسة المنطقي لمرشح (نص داخلي في أي سطر بطاقة أو عنوان عام)
+    يتخطاه إلى المرشح التالي، وإن رُفض الكل فصمت موثق ناجح لا انهيار.
+    """
     cands, items_by_url, notes = _wamda_candidates()
     for note in notes:
         print(f"ملاحظة: {note}", file=sys.stderr)
-    decision = wamda.decide(cands, _wamda_llm, wamda.fetch_page_text)
-    for entry in decision.log:
-        print(f"ومضة: {entry}", file=sys.stderr)
-    if decision.mode == wamda.MODE_SILENCE or decision.fields is None:
-        print(f"ومضة: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
-        return 0
-    caption = wamda.build_caption(decision.fields, decision.article)
-    print(f"[{decision.mode}] نقاط {decision.score} — ما سيُنشر:")
-    print(caption)
-    bg = Path(__file__).with_name("assets") / "bg-wamda.jpg"
-    wamda.BACKGROUND_PATH = str(bg) if bg.exists() else None
-    try:
-        _font_path()  # تجهيز Cairo المحلي لبطاقة ومضة
-    except Exception:
-        pass
-    photo = None
-    try:
-        import tempfile
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-            card_path = tmp.name
-        wamda.render_card(card_path, decision.fields, decision.article,
-                          decision.mode, decision.score)
-        photo = Path(card_path).read_bytes()
-    except Exception as error:
-        print(f"تعذر رسم بطاقة ومضة ({error})، ننشر نصًا مرتبًا بدل التعطل",
-              file=sys.stderr)
-    if not send:
-        if photo:
-            Path("tech-auto-preview.png").write_bytes(photo)
-            print("حُفظت معاينة البطاقة في tech-auto-preview.png (اختبار جاف، لا نشر)",
+    remaining = list(cands)
+    while remaining:
+        decision = wamda.decide(remaining, _wamda_llm, wamda.fetch_page_text)
+        for entry in decision.log:
+            print(f"ومضة: {entry}", file=sys.stderr)
+        if decision.mode == wamda.MODE_SILENCE or decision.fields is None:
+            print(f"ومضة: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
+            return 0
+        caption = wamda.build_caption(decision.fields, decision.article)
+        # فلتر النص الداخلي على كل نصوص البطاقة لا العنوان وحده، كالمدار.
+        card_texts = tuple(str(decision.fields.get(key, ""))
+                           for key in wamda.OUTPUT_FIELDS
+                           if decision.fields.get(key))
+        try:
+            gatekeeper.assert_clean_text(caption, *card_texts)
+            gatekeeper.assert_specific_title(card_texts[0])
+        except gatekeeper.GateRejected as error:
+            print(f"ومضة: مرشح مرفوض بالحراسة ({error.reason}: "
+                  f"{error.detail})، نجرب التالي.", file=sys.stderr)
+            remaining = [c for c in remaining
+                         if c.link != decision.candidate.link]
+            continue
+        print(f"[{decision.mode}] نقاط {decision.score} — ما سيُنشر:")
+        print(caption)
+        bg = Path(__file__).with_name("assets") / "bg-wamda.jpg"
+        wamda.BACKGROUND_PATH = str(bg) if bg.exists() else None
+        try:
+            _font_path()  # تجهيز Cairo المحلي لبطاقة ومضة
+        except Exception:
+            pass
+        photo = None
+        try:
+            import tempfile
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                card_path = tmp.name
+            wamda.render_card(card_path, decision.fields, decision.article,
+                              decision.mode, decision.score)
+            photo = Path(card_path).read_bytes()
+        except Exception as error:
+            print(f"تعذر رسم بطاقة ومضة ({error})، ننشر نصًا مرتبًا بدل التعطل",
                   file=sys.stderr)
+        if not send:
+            if photo:
+                Path("tech-auto-preview.png").write_bytes(photo)
+                print("حُفظت معاينة البطاقة في tech-auto-preview.png (اختبار جاف، لا نشر)",
+                      file=sys.stderr)
+            return 0
+        if not channel:
+            raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+        result, gate_error = try_publish("tech", channel, photo, caption,
+                                         card_texts=card_texts)
+        if gate_error is not None:
+            if gate_error.reason in CANDIDATE_GATE_REASONS:
+                print(f"ومضة: مرشح مرفوض بالحراسة ({gate_error.reason}: "
+                      f"{gate_error.detail})، نجرب التالي.", file=sys.stderr)
+                remaining = [c for c in remaining
+                             if c.link != decision.candidate.link]
+                continue
+            print(f"ومضة: صمت حراسة ({gate_error.reason}: "
+                  f"{gate_error.detail})، لا نشر هذه الدورة.")
+            return 0
+        _mark_seen("tech", items_by_url[decision.candidate.link])
+        print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
+              file=sys.stderr)
         return 0
-    if not channel:
-        raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-    result = publish("tech", channel, photo, caption,
-                     card_texts=(decision.fields["arabic_title"],))
-    _mark_seen("tech", items_by_url[decision.candidate.link])
-    print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
-          file=sys.stderr)
+    print("ومضة: صمت حراسة (all_candidates_gate_rejected)، لا نشر هذه الدورة.")
     return 0
 
 
 def run_madar_section(send: bool, channel: str | None) -> int:
-    """المدار: بوابة أهمية وعنوان محدد باسم أو رقم، أو صمت موثق."""
+    """المدار: بوابة أهمية وعنوان محدد باسم أو رقم، أو صمت موثق.
+
+    رفض الحراسة المنطقي لمرشح يتخطاه إلى التالي، وإن رُفض الكل
+    فصمت موثق ناجح لا انهيار أحمر.
+    """
     pool, notes = _space_pool()
     for note in notes:
         print(f"ملاحظة: {note}", file=sys.stderr)
@@ -697,41 +755,64 @@ def run_madar_section(send: bool, channel: str | None) -> int:
             published=item["moment"].isoformat() if item.get("moment") else "",
             summary=item.get("summary", ""), score=item["score"],
             badge=item["badge"]))
-    decision = madar.decide(cands, _wamda_llm)
-    for entry in decision.log:
-        print(f"المدار: {entry}", file=sys.stderr)
-    if decision.mode == "silence" or decision.fields is None:
-        print(f"المدار: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
-        return 0
-    item = items_by_url[decision.candidate.link]
-    fields = decision.fields
-    caption = madar.build_caption(fields, decision.candidate)
-    date_text = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
-                 else "تاريخ غير مذكور")
-    print(f"[{item['badge']}] نقاط {item['score']} — ما سيُنشر:")
-    print(caption)
-    try:
-        photo = render_madar_card(fields["title"], item["badge"],
-                                  fields["lines"], fields["why"],
-                                  item["source"], date_text)
-    except Exception as error:
-        print(f"تعذر رسم بطاقة المدار ({error})، ننشر نصًا مرتبًا بدل التعطل",
+    remaining = list(cands)
+    while remaining:
+        decision = madar.decide(remaining, _wamda_llm)
+        for entry in decision.log:
+            print(f"المدار: {entry}", file=sys.stderr)
+        if decision.mode == "silence" or decision.fields is None:
+            print(f"المدار: صمت تحريري ({decision.reason})، لا نشر هذه الدورة.")
+            return 0
+        item = items_by_url[decision.candidate.link]
+        fields = decision.fields
+        caption = madar.build_caption(fields, decision.candidate)
+        card_texts = (fields["title"], *fields["lines"], fields["why"])
+        try:
+            gatekeeper.assert_clean_text(caption, *card_texts)
+            gatekeeper.assert_specific_title(card_texts[0])
+        except gatekeeper.GateRejected as error:
+            print(f"المدار: مرشح مرفوض بالحراسة ({error.reason}: "
+                  f"{error.detail})، نجرب التالي.", file=sys.stderr)
+            remaining = [c for c in remaining
+                         if c.link != decision.candidate.link]
+            continue
+        date_text = (item["moment"].strftime("%Y-%m-%d") if item.get("moment")
+                     else "تاريخ غير مذكور")
+        print(f"[{item['badge']}] نقاط {item['score']} — ما سيُنشر:")
+        print(caption)
+        try:
+            photo = render_madar_card(fields["title"], item["badge"],
+                                      fields["lines"], fields["why"],
+                                      item["source"], date_text)
+        except Exception as error:
+            print(f"تعذر رسم بطاقة المدار ({error})، ننشر نصًا مرتبًا بدل التعطل",
+                  file=sys.stderr)
+            photo = None
+        if not send:
+            if photo:
+                Path("space-auto-preview.jpg").write_bytes(photo)
+                print("حُفظت معاينة البطاقة في space-auto-preview.jpg "
+                      "(اختبار جاف، لا نشر)", file=sys.stderr)
+            return 0
+        if not channel:
+            raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
+        result, gate_error = try_publish("space", channel, photo, caption,
+                                         card_texts=card_texts)
+        if gate_error is not None:
+            if gate_error.reason in CANDIDATE_GATE_REASONS:
+                print(f"المدار: مرشح مرفوض بالحراسة ({gate_error.reason}: "
+                      f"{gate_error.detail})، نجرب التالي.", file=sys.stderr)
+                remaining = [c for c in remaining
+                             if c.link != decision.candidate.link]
+                continue
+            print(f"المدار: صمت حراسة ({gate_error.reason}: "
+                  f"{gate_error.detail})، لا نشر هذه الدورة.")
+            return 0
+        _mark_seen("space", item)
+        print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
               file=sys.stderr)
-        photo = None
-    if not send:
-        if photo:
-            Path("space-auto-preview.jpg").write_bytes(photo)
-            print("حُفظت معاينة البطاقة في space-auto-preview.jpg "
-                  "(اختبار جاف، لا نشر)", file=sys.stderr)
         return 0
-    if not channel:
-        raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-    result = publish("space", channel, photo, caption,
-                     card_texts=(fields["title"], *fields["lines"],
-                                 fields["why"]))
-    _mark_seen("space", item)
-    print(f"\nنُشر آليًا في {channel}، message_id={result['result']['message_id']}",
-          file=sys.stderr)
+    print("المدار: صمت حراسة (all_candidates_gate_rejected)، لا نشر هذه الدورة.")
     return 0
 
 
@@ -1864,8 +1945,13 @@ def main() -> int:
         if args.send:
             if not args.channel:
                 raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-            result = publish("weather", args.channel, photo, caption,
-                             text=weather_post(places, moment=moment))
+            result, gate_error = try_publish(
+                "weather", args.channel, photo, caption,
+                text=weather_post(places, moment=moment))
+            if gate_error is not None:
+                print(f"الراصد: صمت حراسة ({gate_error.reason}: "
+                      f"{gate_error.detail})، لا نشر هذه الدورة.")
+                return 0
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
         return 0
@@ -1891,7 +1977,12 @@ def main() -> int:
         if args.send:
             if not args.channel:
                 raise SystemExit("النشر يحتاج --channel باسم القناة المؤكد")
-            result = publish(args.section, args.channel, photo, caption)
+            result, gate_error = try_publish(args.section, args.channel,
+                                             photo, caption)
+            if gate_error is not None:
+                print(f"الكابتن: صمت حراسة ({gate_error.reason}: "
+                      f"{gate_error.detail})، لا نشر هذه الدورة.")
+                return 0
             print(f"\nنُشر في {args.channel}، message_id={result['result']['message_id']}",
                   file=sys.stderr)
         return 0
