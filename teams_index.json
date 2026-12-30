@@ -1,0 +1,2583 @@
+{
+  "version": 1,
+  "notes": "فهرس فرق الكابتن: المطابقة الأساسية عبر team.id الرقمي المؤكد من API-Football، والاحتياطية عبر الاسم الإنجليزي المطبّع. لا يُملأ id إلا بعد تأكيده من استجابة فعلية، ولا يُملأ logo.override_url إلا عند فساد شعار المصدر.",
+  "teams": [
+    {
+      "id": null,
+      "en": "Algeria",
+      "ar": "الجزائر",
+      "type": "national",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Morocco",
+      "ar": "المغرب",
+      "type": "national",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Tunisia",
+      "ar": "تونس",
+      "type": "national",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Egypt",
+      "ar": "مصر",
+      "type": "national",
+      "country": "Egypt",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Libya",
+      "ar": "ليبيا",
+      "type": "national",
+      "country": "Libya",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Mauritania",
+      "ar": "موريتانيا",
+      "type": "national",
+      "country": "Mauritania",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Sudan",
+      "ar": "السودان",
+      "type": "national",
+      "country": "Sudan",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Comoros",
+      "ar": "جزر القمر",
+      "type": "national",
+      "country": "Comoros",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Senegal",
+      "ar": "السنغال",
+      "type": "national",
+      "country": "Senegal",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Nigeria",
+      "ar": "نيجيريا",
+      "type": "national",
+      "country": "Nigeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Ivory Coast",
+      "ar": "كوت ديفوار",
+      "type": "national",
+      "country": "Ivory Coast",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Cameroon",
+      "ar": "الكاميرون",
+      "type": "national",
+      "country": "Cameroon",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Ghana",
+      "ar": "غانا",
+      "type": "national",
+      "country": "Ghana",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Mali",
+      "ar": "مالي",
+      "type": "national",
+      "country": "Mali",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "South Africa",
+      "ar": "جنوب إفريقيا",
+      "type": "national",
+      "country": "South Africa",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Burkina Faso",
+      "ar": "بوركينا فاسو",
+      "type": "national",
+      "country": "Burkina Faso",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "DR Congo",
+      "ar": "الكونغو الديمقراطية",
+      "type": "national",
+      "country": "DR Congo",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الكونغو د."
+    },
+    {
+      "id": null,
+      "en": "Guinea",
+      "ar": "غينيا",
+      "type": "national",
+      "country": "Guinea",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Cape Verde",
+      "ar": "الرأس الأخضر",
+      "type": "national",
+      "country": "Cape Verde",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Angola",
+      "ar": "أنغولا",
+      "type": "national",
+      "country": "Angola",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Zambia",
+      "ar": "زامبيا",
+      "type": "national",
+      "country": "Zambia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Saudi Arabia",
+      "ar": "السعودية",
+      "type": "national",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Qatar",
+      "ar": "قطر",
+      "type": "national",
+      "country": "Qatar",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Iraq",
+      "ar": "العراق",
+      "type": "national",
+      "country": "Iraq",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Jordan",
+      "ar": "الأردن",
+      "type": "national",
+      "country": "Jordan",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Palestine",
+      "ar": "فلسطين",
+      "type": "national",
+      "country": "Palestine",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "UAE",
+      "ar": "الإمارات",
+      "type": "national",
+      "country": "UAE",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Oman",
+      "ar": "عُمان",
+      "type": "national",
+      "country": "Oman",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Bahrain",
+      "ar": "البحرين",
+      "type": "national",
+      "country": "Bahrain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Kuwait",
+      "ar": "الكويت",
+      "type": "national",
+      "country": "Kuwait",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Syria",
+      "ar": "سوريا",
+      "type": "national",
+      "country": "Syria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lebanon",
+      "ar": "لبنان",
+      "type": "national",
+      "country": "Lebanon",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Yemen",
+      "ar": "اليمن",
+      "type": "national",
+      "country": "Yemen",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Japan",
+      "ar": "اليابان",
+      "type": "national",
+      "country": "Japan",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "South Korea",
+      "ar": "كوريا الجنوبية",
+      "type": "national",
+      "country": "South Korea",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "كوريا ج."
+    },
+    {
+      "id": null,
+      "en": "Iran",
+      "ar": "إيران",
+      "type": "national",
+      "country": "Iran",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Australia",
+      "ar": "أستراليا",
+      "type": "national",
+      "country": "Australia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Uzbekistan",
+      "ar": "أوزبكستان",
+      "type": "national",
+      "country": "Uzbekistan",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "France",
+      "ar": "فرنسا",
+      "type": "national",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Spain",
+      "ar": "إسبانيا",
+      "type": "national",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "England",
+      "ar": "إنجلترا",
+      "type": "national",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Germany",
+      "ar": "ألمانيا",
+      "type": "national",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Italy",
+      "ar": "إيطاليا",
+      "type": "national",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Portugal",
+      "ar": "البرتغال",
+      "type": "national",
+      "country": "Portugal",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Netherlands",
+      "ar": "هولندا",
+      "type": "national",
+      "country": "Netherlands",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Belgium",
+      "ar": "بلجيكا",
+      "type": "national",
+      "country": "Belgium",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Croatia",
+      "ar": "كرواتيا",
+      "type": "national",
+      "country": "Croatia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Switzerland",
+      "ar": "سويسرا",
+      "type": "national",
+      "country": "Switzerland",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Austria",
+      "ar": "النمسا",
+      "type": "national",
+      "country": "Austria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Denmark",
+      "ar": "الدنمارك",
+      "type": "national",
+      "country": "Denmark",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Poland",
+      "ar": "بولندا",
+      "type": "national",
+      "country": "Poland",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Serbia",
+      "ar": "صربيا",
+      "type": "national",
+      "country": "Serbia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Turkey",
+      "ar": "تركيا",
+      "type": "national",
+      "country": "Turkey",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Argentina",
+      "ar": "الأرجنتين",
+      "type": "national",
+      "country": "Argentina",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Brazil",
+      "ar": "البرازيل",
+      "type": "national",
+      "country": "Brazil",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Uruguay",
+      "ar": "أوروغواي",
+      "type": "national",
+      "country": "Uruguay",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Colombia",
+      "ar": "كولومبيا",
+      "type": "national",
+      "country": "Colombia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Mexico",
+      "ar": "المكسيك",
+      "type": "national",
+      "country": "Mexico",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "USA",
+      "ar": "الولايات المتحدة",
+      "type": "national",
+      "country": "USA",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "أمريكا"
+    },
+    {
+      "id": null,
+      "en": "Canada",
+      "ar": "كندا",
+      "type": "national",
+      "country": "Canada",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Chile",
+      "ar": "تشيلي",
+      "type": "national",
+      "country": "Chile",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Ecuador",
+      "ar": "الإكوادور",
+      "type": "national",
+      "country": "Ecuador",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Arsenal",
+      "ar": "أرسنال",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Aston Villa",
+      "ar": "أستون فيلا",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Bournemouth",
+      "ar": "بورنموث",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Brentford",
+      "ar": "برينتفورد",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Brighton",
+      "ar": "برايتون",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Burnley",
+      "ar": "بيرنلي",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Chelsea",
+      "ar": "تشيلسي",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Crystal Palace",
+      "ar": "كريستال بالاس",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بالاس"
+    },
+    {
+      "id": null,
+      "en": "Everton",
+      "ar": "إيفرتون",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Fulham",
+      "ar": "فولهام",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Ipswich",
+      "ar": "إبسويتش تاون",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "إبسويتش"
+    },
+    {
+      "id": null,
+      "en": "Leeds",
+      "ar": "ليدز يونايتد",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "ليدز"
+    },
+    {
+      "id": null,
+      "en": "Leicester",
+      "ar": "ليستر سيتي",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "ليستر"
+    },
+    {
+      "id": null,
+      "en": "Liverpool",
+      "ar": "ليفربول",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Manchester City",
+      "ar": "مانشستر سيتي",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "مان سيتي"
+    },
+    {
+      "id": null,
+      "en": "Manchester United",
+      "ar": "مانشستر يونايتد",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "مان يونايتد"
+    },
+    {
+      "id": null,
+      "en": "Newcastle",
+      "ar": "نيوكاسل",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Nottingham Forest",
+      "ar": "نوتنغهام فورست",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "نوتنغهام"
+    },
+    {
+      "id": null,
+      "en": "Southampton",
+      "ar": "ساوثهامبتون",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Sunderland",
+      "ar": "سندرلاند",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Tottenham",
+      "ar": "توتنهام",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "West Ham",
+      "ar": "وست هام",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Wolverhampton",
+      "ar": "ولفرهامبتون",
+      "type": "club",
+      "country": "England",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "ولفز"
+    },
+    {
+      "id": null,
+      "en": "Real Madrid",
+      "ar": "ريال مدريد",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Barcelona",
+      "ar": "برشلونة",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Atletico Madrid",
+      "ar": "أتلتيكو مدريد",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "أتلتيكو"
+    },
+    {
+      "id": null,
+      "en": "Athletic Club",
+      "ar": "أتلتيك بلباو",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بلباو"
+    },
+    {
+      "id": null,
+      "en": "Real Sociedad",
+      "ar": "ريال سوسيداد",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "سوسيداد"
+    },
+    {
+      "id": null,
+      "en": "Villarreal",
+      "ar": "فياريال",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Real Betis",
+      "ar": "ريال بيتيس",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بيتيس"
+    },
+    {
+      "id": null,
+      "en": "Sevilla",
+      "ar": "إشبيلية",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Valencia",
+      "ar": "فالنسيا",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Girona",
+      "ar": "جيرونا",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Osasuna",
+      "ar": "أوساسونا",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Celta Vigo",
+      "ar": "سلتا فيغو",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Getafe",
+      "ar": "خيتافي",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Mallorca",
+      "ar": "مايوركا",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Rayo Vallecano",
+      "ar": "رايو فاييكانو",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "فاييكانو"
+    },
+    {
+      "id": null,
+      "en": "Espanyol",
+      "ar": "إسبانيول",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Alaves",
+      "ar": "ألافيس",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Las Palmas",
+      "ar": "لاس بالماس",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Leganes",
+      "ar": "ليغانيس",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Valladolid",
+      "ar": "بلد الوليد",
+      "type": "club",
+      "country": "Spain",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Bayern Munich",
+      "ar": "بايرن ميونيخ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بايرن"
+    },
+    {
+      "id": null,
+      "en": "Borussia Dortmund",
+      "ar": "بوروسيا دورتموند",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "دورتموند"
+    },
+    {
+      "id": null,
+      "en": "Bayer Leverkusen",
+      "ar": "باير ليفركوزن",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "ليفركوزن"
+    },
+    {
+      "id": null,
+      "en": "RB Leipzig",
+      "ar": "لايبزيغ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Eintracht Frankfurt",
+      "ar": "آينتراخت فرانكفورت",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "فرانكفورت"
+    },
+    {
+      "id": null,
+      "en": "Stuttgart",
+      "ar": "شتوتغارت",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Wolfsburg",
+      "ar": "فولفسبورغ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Freiburg",
+      "ar": "فرايبورغ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Borussia Monchengladbach",
+      "ar": "بوروسيا مونشنغلادباخ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "غلادباخ"
+    },
+    {
+      "id": null,
+      "en": "Werder Bremen",
+      "ar": "فيردر بريمن",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بريمن"
+    },
+    {
+      "id": null,
+      "en": "Mainz 05",
+      "ar": "ماينتس",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Union Berlin",
+      "ar": "أونيون برلين",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Augsburg",
+      "ar": "أوغسبورغ",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Hoffenheim",
+      "ar": "هوفنهايم",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Heidenheim",
+      "ar": "هايدنهايم",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "FC St. Pauli",
+      "ar": "سانت باولي",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Holstein Kiel",
+      "ar": "هولشتاين كيل",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "VfL Bochum",
+      "ar": "بوخوم",
+      "type": "club",
+      "country": "Germany",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Inter",
+      "ar": "إنتر",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "AC Milan",
+      "ar": "ميلان",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Juventus",
+      "ar": "يوفنتوس",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Napoli",
+      "ar": "نابولي",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Roma",
+      "ar": "روما",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lazio",
+      "ar": "لاتسيو",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Atalanta",
+      "ar": "أتالانتا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Fiorentina",
+      "ar": "فيورنتينا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Bologna",
+      "ar": "بولونيا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Torino",
+      "ar": "تورينو",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Udinese",
+      "ar": "أودينيزي",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Como",
+      "ar": "كومو",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Genoa",
+      "ar": "جنوى",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Cagliari",
+      "ar": "كالياري",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Parma",
+      "ar": "بارما",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Empoli",
+      "ar": "إمبولي",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lecce",
+      "ar": "ليتشي",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Verona",
+      "ar": "هيلاس فيرونا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "فيرونا"
+    },
+    {
+      "id": null,
+      "en": "Monza",
+      "ar": "مونزا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Venezia",
+      "ar": "فينيزيا",
+      "type": "club",
+      "country": "Italy",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Paris Saint Germain",
+      "ar": "باريس سان جيرمان",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "باريس"
+    },
+    {
+      "id": null,
+      "en": "Marseille",
+      "ar": "مارسيليا",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lyon",
+      "ar": "ليون",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Monaco",
+      "ar": "موناكو",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lille",
+      "ar": "ليل",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Nice",
+      "ar": "نيس",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Lens",
+      "ar": "لانس",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Rennes",
+      "ar": "رين",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Strasbourg",
+      "ar": "ستراسبورغ",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Toulouse",
+      "ar": "تولوز",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Reims",
+      "ar": "ريمس",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Brest",
+      "ar": "بريست",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Nantes",
+      "ar": "نانت",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Montpellier",
+      "ar": "مونبلييه",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Auxerre",
+      "ar": "أوكسير",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Saint Etienne",
+      "ar": "سانت إتيان",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Angers",
+      "ar": "أنجيه",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Le Havre",
+      "ar": "لوهافر",
+      "type": "club",
+      "country": "France",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Benfica",
+      "ar": "بنفيكا",
+      "type": "club",
+      "country": "Portugal",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "FC Porto",
+      "ar": "بورتو",
+      "type": "club",
+      "country": "Portugal",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Sporting CP",
+      "ar": "سبورتينغ لشبونة",
+      "type": "club",
+      "country": "Portugal",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "سبورتينغ"
+    },
+    {
+      "id": null,
+      "en": "Ajax",
+      "ar": "أياكس",
+      "type": "club",
+      "country": "Netherlands",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "PSV Eindhoven",
+      "ar": "آيندهوفن",
+      "type": "club",
+      "country": "Netherlands",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Feyenoord",
+      "ar": "فينورد",
+      "type": "club",
+      "country": "Netherlands",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Celtic",
+      "ar": "سلتيك",
+      "type": "club",
+      "country": "Scotland",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Rangers",
+      "ar": "رينجرز",
+      "type": "club",
+      "country": "Scotland",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Club Brugge",
+      "ar": "كلوب بروج",
+      "type": "club",
+      "country": "Belgium",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Anderlecht",
+      "ar": "أندرلخت",
+      "type": "club",
+      "country": "Belgium",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Shakhtar Donetsk",
+      "ar": "شاختار دونيتسك",
+      "type": "club",
+      "country": "Ukraine",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "شاختار"
+    },
+    {
+      "id": null,
+      "en": "Dinamo Zagreb",
+      "ar": "دينامو زغرب",
+      "type": "club",
+      "country": "Croatia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Red Bull Salzburg",
+      "ar": "سالزبورغ",
+      "type": "club",
+      "country": "Austria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Galatasaray",
+      "ar": "غلطة سراي",
+      "type": "club",
+      "country": "Turkey",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Fenerbahce",
+      "ar": "فنربخشة",
+      "type": "club",
+      "country": "Turkey",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Besiktas",
+      "ar": "بشكتاش",
+      "type": "club",
+      "country": "Turkey",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Olympiakos Piraeus",
+      "ar": "أولمبياكوس",
+      "type": "club",
+      "country": "Greece",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "MC Alger",
+      "ar": "مولودية الجزائر",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "المولودية"
+    },
+    {
+      "id": null,
+      "en": "USM Alger",
+      "ar": "اتحاد العاصمة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "CR Belouizdad",
+      "ar": "شباب بلوزداد",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "JS Kabylie",
+      "ar": "شبيبة القبائل",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ES Setif",
+      "ar": "وفاق سطيف",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "CS Constantine",
+      "ar": "شباب قسنطينة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "MC Oran",
+      "ar": "مولودية وهران",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Paradou AC",
+      "ar": "نادي بارادو",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بارادو"
+    },
+    {
+      "id": null,
+      "en": "JS Saoura",
+      "ar": "شبيبة الساورة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ASO Chlef",
+      "ar": "أولمبي الشلف",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "US Biskra",
+      "ar": "اتحاد بسكرة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "MC El Bayadh",
+      "ar": "مولودية البيض",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Olympique Akbou",
+      "ar": "أولمبي أقبو",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ES Mostaganem",
+      "ar": "ترجي مستغانم",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "USM Khenchela",
+      "ar": "اتحاد خنشلة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "NC Magra",
+      "ar": "نجم مقرة",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Hussein Dey",
+      "ar": "نصر حسين داي",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "WA Mostaganem",
+      "ar": "وداد مستغانم",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ES Ben Aknoun",
+      "ar": "نجم بن عكنون",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "MB Rouissat",
+      "ar": "مستقبل الرويسات",
+      "type": "club",
+      "country": "Algeria",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Ahly",
+      "ar": "الأهلي",
+      "type": "club",
+      "country": "Egypt",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Zamalek",
+      "ar": "الزمالك",
+      "type": "club",
+      "country": "Egypt",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Pyramids",
+      "ar": "بيراميدز",
+      "type": "club",
+      "country": "Egypt",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Mamelodi Sundowns",
+      "ar": "ماميلودي صنداونز",
+      "type": "club",
+      "country": "South Africa",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "صنداونز"
+    },
+    {
+      "id": null,
+      "en": "Orlando Pirates",
+      "ar": "أورلاندو بايرتس",
+      "type": "club",
+      "country": "South Africa",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "بايرتس"
+    },
+    {
+      "id": null,
+      "en": "TP Mazembe",
+      "ar": "مازيمبي",
+      "type": "club",
+      "country": "DR Congo",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Young Africans",
+      "ar": "يانغ أفريكانز",
+      "type": "club",
+      "country": "Tanzania",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Simba",
+      "ar": "سيمبا",
+      "type": "club",
+      "country": "Tanzania",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ASEC Mimosas",
+      "ar": "أسيك ميموزا",
+      "type": "club",
+      "country": "Ivory Coast",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Petro de Luanda",
+      "ar": "بترو أتلتيكو",
+      "type": "club",
+      "country": "Angola",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Hilal Omdurman",
+      "ar": "الهلال السوداني",
+      "type": "club",
+      "country": "Sudan",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Stade Malien",
+      "ar": "ستاد مالي",
+      "type": "club",
+      "country": "Mali",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Hilal",
+      "ar": "الهلال",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Nassr",
+      "ar": "النصر",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Ittihad",
+      "ar": "الاتحاد",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Ahli",
+      "ar": "الأهلي السعودي",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "أهلي جدة"
+    },
+    {
+      "id": null,
+      "en": "Al Shabab",
+      "ar": "الشباب",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Ettifaq",
+      "ar": "الاتفاق",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Taawoun",
+      "ar": "التعاون",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Qadisiyah",
+      "ar": "القادسية",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Fateh",
+      "ar": "الفتح",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Damac",
+      "ar": "ضمك",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Fayha",
+      "ar": "الفيحاء",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Khaleej",
+      "ar": "الخليج",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Raed",
+      "ar": "الرائد",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Riyadh",
+      "ar": "الرياض",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Wehda",
+      "ar": "الوحدة",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Orubah",
+      "ar": "العروبة",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Okhdood",
+      "ar": "الأخدود",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Al Kholood",
+      "ar": "الخلود",
+      "type": "club",
+      "country": "Saudi-Arabia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Raja Casablanca",
+      "ar": "الرجاء البيضاوي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الرجاء"
+    },
+    {
+      "id": null,
+      "en": "Wydad Casablanca",
+      "ar": "الوداد البيضاوي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الوداد"
+    },
+    {
+      "id": null,
+      "en": "AS FAR",
+      "ar": "الجيش الملكي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "RSB Berkane",
+      "ar": "نهضة بركان",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "FUS Rabat",
+      "ar": "الفتح الرباطي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "MAS Fes",
+      "ar": "المغرب الفاسي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Olympic Safi",
+      "ar": "أولمبيك آسفي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Ittihad Tanger",
+      "ar": "اتحاد طنجة",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Hassania Agadir",
+      "ar": "حسنية أكادير",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Difaa El Jadida",
+      "ar": "الدفاع الحسني الجديدي",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الدفاع الجديدي"
+    },
+    {
+      "id": null,
+      "en": "Moghreb Tetouan",
+      "ar": "المغرب التطواني",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "UTS Rabat",
+      "ar": "اتحاد تواركة",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Renaissance Zemamra",
+      "ar": "نهضة الزمامرة",
+      "type": "club",
+      "country": "Morocco",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Esperance Tunis",
+      "ar": "الترجي التونسي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الترجي"
+    },
+    {
+      "id": null,
+      "en": "Club Africain",
+      "ar": "النادي الإفريقي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الإفريقي"
+    },
+    {
+      "id": null,
+      "en": "Etoile Sahel",
+      "ar": "النجم الساحلي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "CS Sfaxien",
+      "ar": "النادي الصفاقسي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      },
+      "short_ar": "الصفاقسي"
+    },
+    {
+      "id": null,
+      "en": "US Monastir",
+      "ar": "الاتحاد المنستيري",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Stade Tunisien",
+      "ar": "الملعب التونسي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "CA Bizertin",
+      "ar": "النادي البنزرتي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "Olympique Beja",
+      "ar": "الأولمبي الباجي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "EGS Gafsa",
+      "ar": "قوافل قفصة",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "US Ben Guerdane",
+      "ar": "اتحاد بن قردان",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "ES Metlaoui",
+      "ar": "نجم المتلوي",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "AS Gabes",
+      "ar": "مستقبل قابس",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    },
+    {
+      "id": null,
+      "en": "JS Omrane",
+      "ar": "شبيبة العمران",
+      "type": "club",
+      "country": "Tunisia",
+      "logo": {
+        "override_url": null
+      }
+    }
+  ]
+}
