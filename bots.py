@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -913,55 +914,265 @@ def send_telegram_photo(section: str, channel: str, photo: bytes, caption: str) 
     return result
 
 
-TEAM_AR = {
-    "USM Alger": "اتحاد العاصمة", "MC Alger": "مولودية الجزائر",
-    "CR Belouizdad": "شباب بلوزداد", "JS Kabylie": "شبيبة القبائل",
-    "ES Setif": "وفاق سطيف", "CS Constantine": "شباب قسنطينة",
-    "MC Oran": "مولودية وهران", "Paradou AC": "نادي بارادو",
-    "Hussein Dey": "نصر حسين داي", "WA Mostaganem": "وداد مستغانم",
-    "Al Ahly": "الأهلي", "Raja Casablanca": "الرجاء البيضاوي",
-    "Wydad Casablanca": "الوداد البيضاوي", "CS Sfaxien": "النادي الصفاقسي",
-    "Club Africain": "النادي الإفريقي", "Esperance Tunis": "الترجي التونسي",
-    "Orlando Pirates": "أورلاندو بايرتس", "Mamelodi Sundowns": "ماميلودي صنداونز",
-    "Arsenal": "أرسنال", "Chelsea": "تشيلسي", "Liverpool": "ليفربول",
-    "Manchester City": "مانشستر سيتي", "Manchester United": "مانشستر يونايتد",
-    "Tottenham": "توتنهام", "Newcastle": "نيوكاسل", "Real Madrid": "ريال مدريد",
-    "Barcelona": "برشلونة", "Atletico Madrid": "أتلتيكو مدريد",
-    "Bayern Munich": "بايرن ميونيخ", "Borussia Dortmund": "بوروسيا دورتموند",
-    "Paris Saint Germain": "باريس سان جيرمان", "Inter": "إنتر",
-    "AC Milan": "ميلان", "Juventus": "يوفنتوس", "Napoli": "نابولي",
-    "Algeria": "الجزائر", "Morocco": "المغرب", "Tunisia": "تونس", "Egypt": "مصر",
-    "Aston Villa": "أستون فيلا", "Real Betis": "ريال بيتيس",
-    "Getafe": "خيتافي", "Osasuna": "أوساسونا", "Celta Vigo": "سلتا فيغو",
-    "Mallorca": "مايوركا", "Girona": "جيرونا", "Bologna": "بولونيا",
-    "Como": "كومو", "Torino": "تورينو", "Udinese": "أودينيزي",
-    "Stuttgart": "شتوتغارت", "Wolfsburg": "فولفسبورغ",
-    "Bournemouth": "بورنموث", "Crystal Palace": "كريستال بالاس",
-    "Nottingham Forest": "نوتنغهام فورست", "Wolverhampton": "ولفرهامبتون", "Brighton": "برايتون", "West Ham": "وست هام",
-    "Fulham": "فولهام", "Brentford": "برينتفورد", "Everton": "إيفرتون",
-    "Leeds": "ليدز يونايتد", "Sevilla": "إشبيلية", "Valencia": "فالنسيا",
-    "Athletic Club": "أتلتيك بلباو", "Real Sociedad": "ريال سوسيداد",
-    "Villarreal": "فياريال", "Roma": "روما", "Atalanta": "أتالانتا",
-    "Lazio": "لاتسيو", "Fiorentina": "فيورنتينا",
-    "Bayer Leverkusen": "باير ليفركوزن", "RB Leipzig": "لايبزيغ",
-    "Eintracht Frankfurt": "آينتراخت فرانكفورت", "Marseille": "مارسيليا",
-    "Monaco": "موناكو", "Lille": "ليل", "Lyon": "ليون",
-    "Al Hilal": "الهلال", "Al Nassr": "النصر", "Al Ittihad": "الاتحاد",
-    "Zamalek": "الزمالك", "Pyramids": "بيراميدز", "AS FAR": "الجيش الملكي",
-    "JS Saoura": "شبيبة الساورة", "ASO Chlef": "أولمبي الشلف",
-    "US Biskra": "اتحاد بسكرة", "MC El Bayadh": "مولودية البيض",
-    "Olympique Akbou": "أولمبي أقبو", "ES Mostaganem": "ترجي مستغانم",
-    "France": "فرنسا", "Spain": "إسبانيا", "Argentina": "الأرجنتين",
-    "Brazil": "البرازيل", "Senegal": "السنغال", "Nigeria": "نيجيريا",
-    "Cameroon": "الكاميرون", "Ghana": "غانا", "Mali": "مالي",
-    "Ivory Coast": "كوت ديفوار",
-}
+TEAMS_INDEX_PATH = Path(
+    os.environ.get("BOTS_TEAMS_INDEX_PATH") or Path(__file__).with_name("teams_index.json")
+)
+MISSING_TEAMS_LOG_PATH = Path(
+    os.environ.get("BOTS_MISSING_TEAMS_LOG")
+    or (Path(__file__).parent / "logs" / "missing_teams.jsonl")
+)
+LOGO_CACHE_DIR = Path(
+    os.environ.get("BOTS_LOGO_CACHE_DIR") or Path("/tmp/captain-logo-cache")
+)
+LOGO_MIN_BYTES = 512
+# بصمات SHA-256 لشعارات فاسدة أو فارغة معروفة (تُوسَّع عند رصد أي شعار تالف)
+PLACEHOLDER_LOGO_SHA256: frozenset[str] = frozenset({
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",  # ملف فارغ
+})
+
+_FALLBACK_BADGE_PALETTE = (
+    (20, 68, 114),   # كحلي ملعب
+    (128, 32, 48),   # عنابي
+    (26, 94, 72),    # زمردي داكن
+    (82, 46, 116),   # بنفسجي عميق
+    (138, 78, 22),   # برونزي ذهبي
+    (36, 78, 96),    # أزرق فولاذي
+    (96, 42, 62),    # قرمزي داكن
+    (34, 58, 104),   # نيلي
+)
+
+
+def normalize_team_name(name: str) -> str:
+    """تطبيع الاسم الإنجليزي للمطابقة الاحتياطية: إزالة التشكيل والرموز وتوحيد المسافات."""
+    decomposed = unicodedata.normalize("NFKD", (name or "").strip())
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", " ", stripped).casefold().strip()
+    return cleaned
+
+
+def is_placeholder_bytes(
+    data: bytes | None,
+    *,
+    min_bytes: int = LOGO_MIN_BYTES,
+    extra_hashes: set[str] | frozenset[str] | None = None,
+) -> bool:
+    """كشف الشعار الفاسد أو البديل الفارغ بالحجم والبصمة SHA-256 وصلاحية الصورة."""
+    if not data or len(data) < min_bytes:
+        return True
+    digest = hashlib.sha256(data).hexdigest()
+    blocked = PLACEHOLDER_LOGO_SHA256 | (extra_hashes or frozenset())
+    if digest in blocked:
+        return True
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as raw_img:
+            rgba = raw_img.convert("RGBA")
+            w, h = rgba.size
+            if w < 16 or h < 16:
+                return True
+            if rgba.getbbox() is None:
+                return True
+            # كشف مربع بلون واحد مصمت بلا أي تفاصيل شعار
+            pixels = (
+                rgba.get_flattened_data()
+                if hasattr(rgba, "get_flattened_data")
+                else rgba.getdata()
+            )
+            non_transparent = [px[:3] for px in pixels if px[3] > 10]
+            if not non_transparent:
+                return True
+            first = non_transparent[0]
+            if all(px == first for px in non_transparent):
+                return True
+    except Exception:
+        return True
+    return False
+
+
+def _team_monogram(name: str) -> str:
+    """حرفان أنيقان للشارة البديلة عند غياب الشعار أو فساده."""
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", (name or "").strip()) if w]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    if len(words) == 1:
+        word = words[0]
+        return (word[:2] if len(word) >= 2 else (word + word)).upper()
+    return "FC"
+
+
+def _draw_fallback_badge(draw, cx: int, cy: int, r: int,
+                         team_name: str, badge_font) -> None:
+    """رسم شارة دائرية بديلة أنيقة بحرفين وإطار ذهبي بدل مربع فارغ."""
+    seed = hashlib.sha256((team_name or "FC").encode("utf-8")).digest()[0]
+    bg = _FALLBACK_BADGE_PALETTE[seed % len(_FALLBACK_BADGE_PALETTE)]
+    inner_r = max(4, r - 6)
+    draw.ellipse(
+        [cx - r, cy - r, cx + r, cy + r],
+        fill=bg,
+        outline=(240, 200, 90),
+        width=max(2, r // 16),
+    )
+    draw.ellipse(
+        [cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r],
+        outline=(255, 236, 179),
+        width=1,
+    )
+    monogram = _team_monogram(team_name)
+    draw.text((cx + 1, cy + 2), monogram, font=badge_font, fill=(0, 0, 0), anchor="mm")
+    draw.text((cx, cy), monogram, font=badge_font, fill=(255, 255, 255), anchor="mm")
+
+
+class TeamIndex:
+    """فهرس الفرق الموحد: team.id الرقمي أساسًا والاسم الإنجليزي المطبّع احتياطًا.
+
+    - resolve() تعيد (الاسم العربي، رابط الشعار المعتمد).
+    - تسجل الفريق المفقود أو المعرّف غير المؤكد في logs/missing_teams.jsonl مرة واحدة في التشغيل.
+    """
+
+    def __init__(
+        self,
+        index_path: Path | None = None,
+        missing_log_path: Path | None = None,
+    ) -> None:
+        self.index_path = Path(index_path) if index_path is not None else TEAMS_INDEX_PATH
+        self.missing_log_path = (
+            Path(missing_log_path) if missing_log_path is not None else MISSING_TEAMS_LOG_PATH
+        )
+        self._by_id: dict[int, dict] = {}
+        self._by_name: dict[str, dict] = {}
+        self._logged: set[tuple[str, int | None, str]] = set()
+        self._load()
+
+    def _load(self) -> None:
+        if not self.index_path.exists():
+            return
+        try:
+            payload = json.loads(self.index_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return
+        entries = payload.get("teams", []) if isinstance(payload, dict) else []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            raw_id = entry.get("id")
+            if raw_id is not None:
+                try:
+                    self._by_id[int(raw_id)] = entry
+                except (TypeError, ValueError):
+                    pass
+            en_name = str(entry.get("en", "")).strip()
+            norm = normalize_team_name(en_name)
+            if norm:
+                self._by_name[norm] = entry
+
+    def _log_missing(
+        self,
+        reason: str,
+        team_id: int | None,
+        en_name: str,
+        logo_url: str,
+        *,
+        ar_name: str | None = None,
+        context: dict | None = None,
+    ) -> None:
+        dedupe_key = (reason, team_id, normalize_team_name(en_name))
+        if dedupe_key in self._logged:
+            return
+        self._logged.add(dedupe_key)
+        record: dict = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "reason": reason,
+            "id": team_id,
+            "en": en_name,
+            "logo": logo_url,
+        }
+        if ar_name:
+            record["ar"] = ar_name
+        if context:
+            record["context"] = context
+        try:
+            self.missing_log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.missing_log_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def resolve(
+        self,
+        team: dict | str,
+        *,
+        prefer_short: bool = False,
+        context: dict | None = None,
+    ) -> tuple[str, str]:
+        """إرجاع (الاسم العربي، رابط الشعار المعتمد) وتسجيل المفقود مرة واحدة في التشغيل."""
+        if isinstance(team, dict):
+            raw_id = team.get("id")
+            try:
+                team_id = int(raw_id) if raw_id is not None else None
+            except (TypeError, ValueError):
+                team_id = None
+            en_name = str(team.get("name", "")).strip()
+            source_logo = str(team.get("logo", "") or "").strip()
+        else:
+            team_id = None
+            en_name = str(team or "").strip()
+            source_logo = ""
+
+        entry: dict | None = None
+        if team_id is not None and team_id in self._by_id:
+            entry = self._by_id[team_id]
+        else:
+            norm = normalize_team_name(en_name)
+            if norm and norm in self._by_name:
+                entry = self._by_name[norm]
+                if team_id is not None and entry.get("id") is None:
+                    self._log_missing(
+                        "unconfirmed_id",
+                        team_id,
+                        en_name,
+                        source_logo,
+                        ar_name=entry.get("ar"),
+                        context=context,
+                    )
+
+        if entry is None:
+            if en_name or team_id is not None:
+                self._log_missing(
+                    "missing_team", team_id, en_name, source_logo, context=context
+                )
+            return en_name, source_logo
+
+        ar_name = (
+            str(entry.get("short_ar") or entry.get("ar") or en_name)
+            if prefer_short
+            else str(entry.get("ar") or en_name)
+        )
+        logo_meta = entry.get("logo") if isinstance(entry.get("logo"), dict) else {}
+        override_url = str(logo_meta.get("override_url") or "").strip()
+        approved_logo = override_url or source_logo
+        return ar_name, approved_logo
+
+
+_DEFAULT_TEAM_INDEX: TeamIndex | None = None
+
+
+def get_team_index() -> TeamIndex:
+    global _DEFAULT_TEAM_INDEX
+    if _DEFAULT_TEAM_INDEX is None:
+        _DEFAULT_TEAM_INDEX = TeamIndex(TEAMS_INDEX_PATH, MISSING_TEAMS_LOG_PATH)
+    return _DEFAULT_TEAM_INDEX
+
+
 LEAGUE_AR = {
     "Ligue Professionnelle 1": "الدوري الجزائري", "Ligue 2": "القسم الثاني الجزائري",
     "Algeria Cup": "كأس الجزائر", "CAF Champions League": "دوري أبطال إفريقيا",
     "CAF Confederation Cup": "كأس الكونفدرالية الإفريقية",
+    "CAF Super Cup": "كأس السوبر الإفريقي",
     "Africa Cup of Nations": "كأس أمم إفريقيا", "World Cup": "كأس العالم",
+    "Euro Championship": "كأس أوروبا", "Asian Cup": "كأس آسيا",
     "UEFA Champions League": "دوري أبطال أوروبا", "UEFA Europa League": "الدوري الأوروبي",
+    "UEFA Super Cup": "كأس السوبر الأوروبي",
     "Premier League": "الدوري الإنجليزي", "La Liga": "الدوري الإسباني",
     "Serie A": "الدوري الإيطالي", "Bundesliga": "الدوري الألماني",
     "Ligue 1": "الدوري الفرنسي", "FA Cup": "كأس الاتحاد الإنجليزي",
@@ -975,12 +1186,17 @@ ALGERIAN_CLUBS = {"USM Alger", "MC Alger", "CR Belouizdad", "JS Kabylie",
                   "ES Setif", "CS Constantine", "MC Oran", "Paradou AC"}
 
 
-def team_ar(name: str) -> str:
-    return TEAM_AR.get(name, name)
+def team_ar(team: dict | str, *, prefer_short: bool = False,
+            team_index: TeamIndex | None = None) -> str:
+    idx = team_index or get_team_index()
+    return idx.resolve(team, prefer_short=prefer_short)[0]
 
 
 LEAGUE_AR_BY_COUNTRY = {
     ("Ligue 1", "Algeria"): "الدوري الجزائري",
+    ("Ligue Professionnelle 1", "Algeria"): "الدوري الجزائري",
+    ("Ligue 1", "Tunisia"): "الدوري التونسي",
+    ("Ligue Professionnelle 1", "Tunisia"): "الدوري التونسي",
     ("Premier League", "Egypt"): "الدوري المصري",
 }
 
@@ -989,93 +1205,141 @@ def league_ar(name: str, country: str = "") -> str:
     return LEAGUE_AR_BY_COUNTRY.get((name, country), LEAGUE_AR.get(name, name))
 
 
-# ---------- الكابتن: محرك الاختيار (المرحلة الأولى، مواصفة 22 ديسمبر 2026) ----------
-# قائمة بيضاء بمعرّفات API-Football أساسًا، مع مطابقة اسم+بلد احتياطًا
-# للبطولات المعروفة حتى تُتحقق المعرّفات كلها من API قبل الدمج الإنتاجي.
-# القيمة: نقاط أهمية البطولة من 30.
+# ---------- الكابتن: محرك الاختيار (المرحلة الأولى) ----------
+# شرائح نقاط تطابق أولوية صاحب القناة:
+# كأس العالم، كأس أوروبا، كأس إفريقيا، كأس آسيا، بطولات أوروبا، بطولات إفريقيا،
+# الإنجليزي، الإسباني، الألماني، الإيطالي، الفرنسي، الجزائري،
+# ثم إن بقي مجال: السعودي فالمغربي فالتونسي.
+CAPTAIN_MAX_MATCHES = 6
+CAPTAIN_PRIMARY_LEAGUE_CAP = 2
+CAPTAIN_RESERVE_LEAGUE_CAP = 1
+CAPTAIN_MIN_SCORE = 60
+CAPTAIN_BIG_CLUB_BONUS = 10
+CAPTAIN_ALGERIA_NT_BASE = 90
+
+# تعريف كل بطولة: (مفتاح_موحد، نقاط_الشريحة، ترتيب_الأولوية، احتياطي؟، سقف_الدوري)
+CAPTAIN_LEAGUE_SPECS: dict[str, dict] = {
+    "world_cup": {"base": 115, "rank": 1, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "euro": {"base": 110, "rank": 2, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "afcon": {"base": 106, "rank": 3, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "asian_cup": {"base": 102, "rank": 4, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "ucl": {"base": 82, "rank": 5, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "uefa_super_cup": {"base": 80, "rank": 6, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "uel": {"base": 78, "rank": 7, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "uecl": {"base": 76, "rank": 8, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "caf_cl": {"base": 75, "rank": 9, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "caf_super_cup": {"base": 74, "rank": 10, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "caf_confed": {"base": 73, "rank": 11, "reserve": False, "cap": CAPTAIN_MAX_MATCHES},
+    "premier_league": {"base": 72, "rank": 12, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "la_liga": {"base": 70, "rank": 13, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "bundesliga": {"base": 68, "rank": 14, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "serie_a": {"base": 66, "rank": 15, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "ligue_1": {"base": 64, "rank": 16, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "algeria_ligue_1": {"base": 62, "rank": 17, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "algeria_cup": {"base": 60, "rank": 18, "reserve": False, "cap": CAPTAIN_PRIMARY_LEAGUE_CAP},
+    "saudi_pro": {"base": 54, "rank": 19, "reserve": True, "cap": CAPTAIN_RESERVE_LEAGUE_CAP},
+    "morocco_botola": {"base": 52, "rank": 20, "reserve": True, "cap": CAPTAIN_RESERVE_LEAGUE_CAP},
+    "tunisia_ligue_1": {"base": 50, "rank": 21, "reserve": True, "cap": CAPTAIN_RESERVE_LEAGUE_CAP},
+}
+
+LEAGUE_ID_TO_KEY: dict[int, str] = {
+    1: "world_cup",       # كأس العالم
+    4: "euro",            # كأس أوروبا
+    6: "afcon",           # كأس أمم إفريقيا
+    7: "asian_cup",       # كأس آسيا
+    2: "ucl",             # دوري أبطال أوروبا
+    531: "uefa_super_cup",  # كأس السوبر الأوروبي
+    3: "uel",             # الدوري الأوروبي
+    848: "uecl",          # دوري المؤتمر الأوروبي
+    12: "caf_cl",         # دوري أبطال إفريقيا
+    533: "caf_super_cup",  # كأس السوبر الإفريقي
+    20: "caf_confed",     # كأس الكونفدرالية الإفريقية
+    39: "premier_league",  # الدوري الإنجليزي
+    140: "la_liga",       # الدوري الإسباني
+    78: "bundesliga",     # الدوري الألماني
+    135: "serie_a",       # الدوري الإيطالي
+    61: "ligue_1",        # الدوري الفرنسي
+    186: "algeria_ligue_1",  # الدوري الجزائري
+    514: "algeria_cup",   # كأس الجزائر (Coupe Nationale)
+    307: "saudi_pro",     # الدوري السعودي (احتياطي)
+    200: "morocco_botola",  # الدوري المغربي (احتياطي)
+    202: "tunisia_ligue_1",  # الدوري التونسي (احتياطي)
+}
+
+LEAGUE_NAME_TO_KEY: dict[tuple[str, str], str] = {
+    ("World Cup", "World"): "world_cup",
+    ("Euro Championship", "World"): "euro",
+    ("Africa Cup of Nations", "World"): "afcon",
+    ("Asian Cup", "World"): "asian_cup",
+    ("UEFA Champions League", "World"): "ucl",
+    ("UEFA Super Cup", "World"): "uefa_super_cup",
+    ("UEFA Europa League", "World"): "uel",
+    ("UEFA Conference League", "World"): "uecl",
+    ("UEFA Europa Conference League", "World"): "uecl",
+    ("CAF Champions League", "World"): "caf_cl",
+    ("CAF Super Cup", "World"): "caf_super_cup",
+    ("CAF Confederation Cup", "World"): "caf_confed",
+    ("Premier League", "England"): "premier_league",
+    ("La Liga", "Spain"): "la_liga",
+    ("Bundesliga", "Germany"): "bundesliga",
+    ("Serie A", "Italy"): "serie_a",
+    ("Ligue 1", "France"): "ligue_1",
+    ("Ligue 1", "Algeria"): "algeria_ligue_1",
+    ("Ligue Professionnelle 1", "Algeria"): "algeria_ligue_1",
+    ("Coupe Nationale", "Algeria"): "algeria_cup",
+    ("Algeria Cup", "Algeria"): "algeria_cup",
+    ("Pro League", "Saudi-Arabia"): "saudi_pro",
+    ("Saudi Pro League", "Saudi-Arabia"): "saudi_pro",
+    ("Botola Pro", "Morocco"): "morocco_botola",
+    ("Ligue 1", "Tunisia"): "tunisia_ligue_1",
+    ("Ligue Professionnelle 1", "Tunisia"): "tunisia_ligue_1",
+}
+
 LEAGUE_WHITELIST_IDS = {
-    1: 30,    # كأس العالم
-    2: 30,    # دوري أبطال أوروبا
-    3: 26,    # الدوري الأوروبي
-    6: 29,    # كأس أمم إفريقيا
-    12: 27,   # دوري أبطال إفريقيا
-    20: 24,   # كأس الكونفدرالية الإفريقية
-    39: 30,   # الدوري الإنجليزي
-    45: 24,   # كأس الاتحاد الإنجليزي
-    61: 28,   # الدوري الفرنسي
-    78: 29,   # الدوري الألماني
-    135: 29,  # الدوري الإيطالي
-    140: 30,  # الدوري الإسباني
-    143: 24,  # كأس الملك
-    186: 26,  # الدوري الجزائري
-    514: 24,  # كأس الجزائر (Coupe Nationale) — صُحح 22 ديسمبر 2026، 187 هو القسم الثاني
-    200: 20,  # الدوري المغربي
-    233: 20,  # الدوري المصري
-    307: 21,  # الدوري السعودي
-    848: 23,  # دوري المؤتمر الأوروبي
+    league_id: CAPTAIN_LEAGUE_SPECS[key]["base"]
+    for league_id, key in LEAGUE_ID_TO_KEY.items()
 }
 LEAGUE_WHITELIST_NAMES = {
-    ("World Cup", "World"): 30,
-    ("UEFA Champions League", "World"): 30,
-    ("UEFA Europa League", "World"): 26,
-    ("UEFA Conference League", "World"): 23,
-    ("Africa Cup of Nations", "World"): 29,
-    ("CAF Champions League", "World"): 27,
-    ("CAF Confederation Cup", "World"): 24,
-    ("Premier League", "England"): 30,
-    ("FA Cup", "England"): 24,
-    ("La Liga", "Spain"): 30,
-    ("Copa del Rey", "Spain"): 24,
-    ("Serie A", "Italy"): 29,
-    ("Bundesliga", "Germany"): 29,
-    ("Ligue 1", "France"): 28,
-    ("Ligue Professionnelle 1", "Algeria"): 26,
-    ("Algeria Cup", "Algeria"): 24,
-    ("Botola Pro", "Morocco"): 20,
-    ("Egypt Premier League", "Egypt"): 20,
-    ("Saudi Pro League", "Saudi-Arabia"): 21,
-    ("Pro League", "Saudi-Arabia"): 21,
-    ("Ligue 1", "Algeria"): 26,
-    ("Coupe Nationale", "Algeria"): 24,
-    ("UEFA Europa Conference League", "World"): 23,
-    ("Premier League", "Egypt"): 20,
+    pair: CAPTAIN_LEAGUE_SPECS[key]["base"]
+    for pair, key in LEAGUE_NAME_TO_KEY.items()
 }
+
 ARAB_NATIONAL_TEAMS = {"Algeria", "Morocco", "Tunisia", "Egypt", "Saudi Arabia",
                        "Qatar", "Iraq", "Jordan", "Palestine", "Libya", "Sudan",
                        "Mauritania", "Comoros", "Syria", "Lebanon", "Oman",
                        "UAE", "Kuwait", "Bahrain", "Yemen", "Djibouti", "Somalia"}
-ARAB_CLUBS = {"Al Ahly", "Zamalek", "Pyramids", "Raja Casablanca",
-              "Wydad Casablanca", "AS FAR", "Esperance Tunis", "Club Africain",
-              "CS Sfaxien", "Al Hilal", "Al Nassr", "Al Ittihad", "Al Ahli",
-              "Al Sadd", "Al Duhail"}
-BIG_CLUBS = {  # شهرة الفريق من 10
-    "Real Madrid": 10, "Barcelona": 10, "Manchester City": 10, "Liverpool": 10,
-    "Arsenal": 9, "Chelsea": 9, "Manchester United": 9, "Bayern Munich": 9,
-    "Paris Saint Germain": 9, "Inter": 8, "AC Milan": 8, "Juventus": 8,
-    "Atletico Madrid": 8, "Borussia Dortmund": 8, "Tottenham": 8,
-    "Newcastle": 8, "Napoli": 8, "Al Ahly": 8, "Al Hilal": 8, "Al Nassr": 8,
-    "MC Alger": 8, "USM Alger": 8, "CR Belouizdad": 8, "JS Kabylie": 8,
-    "Raja Casablanca": 7, "Wydad Casablanca": 7, "Esperance Tunis": 7,
-    "Aston Villa": 7, "Athletic Club": 7, "Real Betis": 7, "Roma": 7,
-    "Sevilla": 7, "Valencia": 7, "Marseille": 7, "Lyon": 7, "Monaco": 7,
-    "Bayer Leverkusen": 7, "RB Leipzig": 7, "ES Setif": 7, "CS Constantine": 7,
-    "MC Oran": 7, "Zamalek": 7,
-}
-DERBIES = [
-    {"Real Madrid", "Barcelona"}, {"Inter", "AC Milan"},
-    {"Manchester United", "Manchester City"}, {"Arsenal", "Tottenham"},
-    {"Liverpool", "Everton"}, {"MC Alger", "USM Alger"},
-    {"Raja Casablanca", "Wydad Casablanca"}, {"Al Ahly", "Zamalek"},
-    {"Athletic Club", "Real Sociedad"}, {"Lazio", "Roma"},
-    {"Borussia Dortmund", "Bayern Munich"}, {"Al Hilal", "Al Nassr"},
-]
+
+# قائمة قمم: 38 ناديًا عالميًا وعربيًا وجزائريًا (+10 لكل طرف)
+BIG_CLUBS: frozenset[str] = frozenset({
+    # عالمية وأوروبية (22)
+    "Manchester City", "Liverpool", "Arsenal", "Chelsea",
+    "Manchester United", "Tottenham",
+    "Real Madrid", "Barcelona", "Atletico Madrid", "Sevilla",
+    "Bayern Munich", "Borussia Dortmund", "Bayer Leverkusen",
+    "Inter", "AC Milan", "Juventus", "Napoli", "Roma",
+    "Paris Saint Germain", "Marseille", "Lyon", "Monaco",
+    # عربية (10)
+    "Al Hilal", "Al Nassr", "Al Ittihad", "Al Ahli",
+    "Al Ahly", "Zamalek",
+    "Raja Casablanca", "Wydad Casablanca",
+    "Esperance Tunis", "Club Africain",
+    # جزائرية (6)
+    "MC Alger", "USM Alger", "CR Belouizdad", "JS Kabylie",
+    "ES Setif", "CS Constantine",
+})
+big_clubs = BIG_CLUBS
+
 _YOUTH_RE = re.compile(
     r"\bU\s?(?:17|19|20|21|23)\b|Primavera|Youth|Reserves?\b|\bII\b|B Team",
     re.IGNORECASE)
-CAPTAIN_MAX_MATCHES = 6
-CAPTAIN_SHOWCASE_MIN = 70
-CAPTAIN_INCLUDE_MIN = 50
-CAPTAIN_SECONDARY_MIN = 40
+
+
+def _fixture_id(item: dict) -> int | None:
+    raw = item.get("fixture", {}).get("id")
+    try:
+        return int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _fixture_names(item: dict) -> tuple[str, str]:
@@ -1086,6 +1350,24 @@ def _fixture_names(item: dict) -> tuple[str, str]:
 
 def _is_algeria_nt(item: dict) -> bool:
     return "Algeria" in _fixture_names(item)
+
+
+def _league_key(item: dict) -> str | None:
+    league = item.get("league", {})
+    key = LEAGUE_ID_TO_KEY.get(league.get("id"))
+    if key is not None:
+        return key
+    return LEAGUE_NAME_TO_KEY.get(
+        (league.get("name", ""), league.get("country", "")))
+
+
+def _is_algerian_match(item: dict) -> bool:
+    if _is_algeria_nt(item):
+        return True
+    if _league_key(item) in ("algeria_ligue_1", "algeria_cup"):
+        return True
+    home, away = _fixture_names(item)
+    return bool({home, away} & ALGERIAN_CLUBS)
 
 
 def _captain_excluded(item: dict) -> bool:
@@ -1106,102 +1388,112 @@ def _captain_excluded(item: dict) -> bool:
 
 
 def _league_points(item: dict) -> int | None:
-    league = item.get("league", {})
-    points = LEAGUE_WHITELIST_IDS.get(league.get("id"))
-    if points is not None:
-        return points
-    return LEAGUE_WHITELIST_NAMES.get(
-        (league.get("name", ""), league.get("country", "")))
+    key = _league_key(item)
+    if key is None:
+        return None
+    return CAPTAIN_LEAGUE_SPECS[key]["base"]
 
 
 def captain_score(item: dict) -> int:
-    """نقاط 100: بطولة 30، ارتباط جزائري/عربي 20، سياق 20، شهرة 20، حدث 10."""
-    league_pts = _league_points(item)
-    if league_pts is None:
+    """نقاط الكابتن: شريحة البطولة + وزن قمم (+10 لكل طرف في big_clubs)."""
+    if _captain_excluded(item):
         return 0
+    base = _league_points(item)
+    if base is None:
+        if _is_algeria_nt(item):
+            base = CAPTAIN_ALGERIA_NT_BASE
+        else:
+            return 0
+    elif _is_algeria_nt(item):
+        base = max(base, CAPTAIN_ALGERIA_NT_BASE)
     home, away = _fixture_names(item)
-    names = {home, away}
-    league = item.get("league", {})
-
-    if _is_algeria_nt(item):
-        link = 20
-    elif names & ALGERIAN_CLUBS:
-        link = 18
-    elif names & ARAB_NATIONAL_TEAMS:
-        link = 14
-    elif names & ARAB_CLUBS or league.get("country") in (
-            "Morocco", "Egypt", "Saudi-Arabia", "Tunisia", "Qatar"):
-        link = 10
-    else:
-        link = 0
-
-    round_name = str(league.get("round", "")).casefold()
-    if "final" in round_name and "semi" not in round_name and "quarter" not in round_name:
-        context = 20
-    elif "semi" in round_name:
-        context = 16
-    elif any(names == pair for pair in DERBIES):
-        context = 16
-    elif "quarter" in round_name or "round of" in round_name:
-        context = 12
-    else:
-        context = 8
-
-    fame = min(20, BIG_CLUBS.get(home, 5) + BIG_CLUBS.get(away, 5))
-    if _is_algeria_nt(item):
-        fame = max(fame, 14)
-
-    goals = item.get("goals", {})
-    event = 0
-    if goals.get("home") is not None and goals.get("away") is not None:
-        total = goals["home"] + goals["away"]
-        diff = abs(goals["home"] - goals["away"])
-        event = min(10, total + (3 if diff >= 3 else 0)
-                    + (2 if _penalty_score(item) else 0))
-    return league_pts + link + context + fame + event
+    bonus = (CAPTAIN_BIG_CLUB_BONUS if home in BIG_CLUBS else 0) + (
+        CAPTAIN_BIG_CLUB_BONUS if away in BIG_CLUBS else 0
+    )
+    return base + bonus
 
 
-def _captain_tier(item: dict) -> int:
-    """طبقة الترتيب: جزائر، إفريقيا/عرب، أوروبا، بقية."""
-    home, away = _fixture_names(item)
-    names = {home, away}
-    if _is_algeria_nt(item):
-        return -1  # المنتخب أولًا دائمًا مهما علت نقاط ديربي محلي
-    if names & ALGERIAN_CLUBS:
-        return 0
-    league = item.get("league", {})
-    if (names & ARAB_NATIONAL_TEAMS or names & ARAB_CLUBS
-            or league.get("country") in ("Morocco", "Egypt", "Saudi-Arabia",
-                                         "Tunisia", "Qatar", "World")
-            and league.get("name", "").startswith(("CAF", "Africa"))):
-        return 1
-    return 2
+def _league_priority_rank(item: dict) -> int:
+    key = _league_key(item)
+    if key is not None:
+        return CAPTAIN_LEAGUE_SPECS[key]["rank"]
+    return 0 if _is_algeria_nt(item) else 999
+
+
+def _league_cap(item: dict) -> int:
+    key = _league_key(item)
+    if key is not None:
+        return CAPTAIN_LEAGUE_SPECS[key]["cap"]
+    return CAPTAIN_MAX_MATCHES
+
+
+def _is_reserve_league(item: dict) -> bool:
+    key = _league_key(item)
+    if key is None:
+        return False
+    return CAPTAIN_LEAGUE_SPECS[key]["reserve"]
 
 
 def select_captain(fixtures: list[dict]) -> list[dict]:
-    """اختيار الكابتن: استبعاد صارم، قائمة بيضاء، نقاط، حد أعلى 6، صمت بلا مؤهلة.
-
-    منتخب الجزائر يُدرج دائمًا. الثانوية 40-49 لا تدخل إلا إذا قلّت
-    المؤهلات عن 3 وكانت جزائرية/عربية.
-    """
-    scored = []
+    """اختيار الكابتن بشرائح الأولوية، سقف صارم لكل دوري، مقعد جزائري مضمون،
+    وحد أدنى للنقاط لا يُكسر أبدًا (الصمت الموثق أفضل من الحشو)."""
+    primary: list[tuple[int, int, str, dict]] = []
+    reserve: list[tuple[int, int, str, dict]] = []
     for item in fixtures:
-        if _captain_excluded(item):
+        score = captain_score(item)
+        if score < CAPTAIN_MIN_SCORE:
             continue
-        if _league_points(item) is None and not _is_algeria_nt(item):
+        rank = _league_priority_rank(item)
+        kickoff = str(item.get("fixture", {}).get("date", ""))
+        entry = (score, rank, kickoff, item)
+        if _is_reserve_league(item):
+            reserve.append(entry)
+        else:
+            primary.append(entry)
+
+    # ترتيب الأساسيات: الأعلى نقاطًا ثم أولوية الشريحة ثم التوقيت
+    primary.sort(key=lambda e: (-e[0], e[1], e[2]))
+
+    selected: list[tuple[int, int, str, dict]] = []
+    league_counts: dict[str, int] = {}
+
+    for entry in primary:
+        if len(selected) >= CAPTAIN_MAX_MATCHES:
+            break
+        _, _, _, item = entry
+        key = _league_key(item) or ("algeria_nt" if _is_algeria_nt(item) else "other")
+        cap = _league_cap(item)
+        if league_counts.get(key, 0) >= cap:
             continue
-        scored.append((captain_score(item), item))
-    qualified = [(s, i) for s, i in scored
-                 if s >= CAPTAIN_INCLUDE_MIN or _is_algeria_nt(i)]
-    if len(qualified) < 3:
-        for score, item in scored:
-            if (CAPTAIN_SECONDARY_MIN <= score < CAPTAIN_INCLUDE_MIN
-                    and _captain_tier(item) <= 1
-                    and item not in [q for _, q in qualified]):
-                qualified.append((score, item))
-    qualified.sort(key=lambda pair: (_captain_tier(pair[1]), -pair[0],
-                                     pair[1].get("fixture", {}).get("date", "")))
-    return [item for _, item in qualified[:CAPTAIN_MAX_MATCHES]]
+        selected.append(entry)
+        league_counts[key] = league_counts.get(key, 0) + 1
+
+    # حجز مقعد واحد على الأقل لمباراة جزائرية مؤهلة إن وُجدت ولم تدخل تلقائيًا
+    if not any(_is_algerian_match(e[3]) for e in selected):
+        best_dz = next((e for e in primary if _is_algerian_match(e[3])), None)
+        if best_dz is not None:
+            if len(selected) < CAPTAIN_MAX_MATCHES:
+                selected.append(best_dz)
+            else:
+                selected[-1] = best_dz
+            dz_key = _league_key(best_dz[3]) or "algeria_nt"
+            league_counts[dz_key] = league_counts.get(dz_key, 0) + 1
+
+    # الاحتياطية (السعودي فالمغربي فالتونسي) إن بقي مجال فقط، بحد مباراة لكل دوري
+    if len(selected) < CAPTAIN_MAX_MATCHES and reserve:
+        reserve.sort(key=lambda e: (e[1], -e[0], e[2]))
+        for entry in reserve:
+            if len(selected) >= CAPTAIN_MAX_MATCHES:
+                break
+            _, _, _, item = entry
+            key = _league_key(item) or "reserve"
+            if league_counts.get(key, 0) >= CAPTAIN_RESERVE_LEAGUE_CAP:
+                continue
+            selected.append(entry)
+            league_counts[key] = league_counts.get(key, 0) + 1
+
+    selected.sort(key=lambda e: (_is_reserve_league(e[3]), -e[0], e[1], e[2]))
+    return [e[3] for e in selected[:CAPTAIN_MAX_MATCHES]]
 
 
 def _today_fixtures() -> list[dict]:
@@ -1241,20 +1533,110 @@ def upcoming_only(fixtures: list[dict],
     return kept
 
 
-def sports_data() -> list[dict]:
-    """مواعيد اليوم: قادمة بعد الآن+15 فقط، مرتبة زمنيًا؛ فراغها صمت."""
-    chosen = select_captain(upcoming_only(_today_fixtures()))
-    return sorted(chosen, key=lambda i: i.get("fixture", {}).get("date", ""))
+CAPTAIN_MORNING_STATE_KEY = "captain_morning_ids"
 
 
-def sports_results_data() -> list[dict]:
-    """حصيلة الليل: المنتهية فقط FT/AET/PEN بنتيجة مكتملة، بنفس المحرك."""
+def _read_state_file(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def save_captain_morning_ids(fixtures: list[dict],
+                             day: str | None = None,
+                             state_path: Path | None = None) -> list[int]:
+    """حفظ معرّفات مباريات مواعيد الصباح 09:57 لتغطية المباريات نفسها ليلًا 23:10."""
+    target_day = day or datetime.now(TZ).date().isoformat()
+    path = Path(state_path) if state_path is not None else STATE_PATH
+    ids: list[int] = []
+    for item in fixtures:
+        fid = _fixture_id(item)
+        if fid is not None and fid not in ids:
+            ids.append(fid)
+    state = _read_state_file(path)
+    stored = state.setdefault(CAPTAIN_MORNING_STATE_KEY, {})
+    if not isinstance(stored, dict):
+        stored = {}
+        state[CAPTAIN_MORNING_STATE_KEY] = stored
+    stored[target_day] = ids
+    try:
+        cutoff = (datetime.fromisoformat(target_day).date() - timedelta(days=14)).isoformat()
+    except ValueError:
+        cutoff = ""
+    if cutoff:
+        state[CAPTAIN_MORNING_STATE_KEY] = {
+            k: v for k, v in stored.items() if k >= cutoff or k == target_day
+        }
+    path.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return ids
+
+
+def load_captain_morning_ids(day: str | None = None,
+                             state_path: Path | None = None) -> list[int]:
+    """استعادة معرّفات مباريات مواعيد الصباح لليوم المحدد."""
+    target_day = day or datetime.now(TZ).date().isoformat()
+    path = Path(state_path) if state_path is not None else STATE_PATH
+    state = _read_state_file(path)
+    stored = state.get(CAPTAIN_MORNING_STATE_KEY, {})
+    if not isinstance(stored, dict):
+        return []
+    raw = stored.get(target_day, [])
+    if not isinstance(raw, list):
+        return []
+    out: list[int] = []
+    for value in raw:
+        try:
+            out.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def sports_data(fixtures: list[dict] | None = None,
+                now: datetime | None = None,
+                save_ids: bool = True,
+                state_path: Path | None = None) -> list[dict]:
+    """مواعيد اليوم 09:57: قادمة بعد الآن+15 فقط، مرتبة زمنيًا، مع حفظ معرّفاتها لليل."""
+    moment = now or datetime.now(TZ)
+    pool = _today_fixtures() if fixtures is None else fixtures
+    chosen = select_captain(upcoming_only(pool, now=moment))
+    ordered = sorted(chosen, key=lambda i: i.get("fixture", {}).get("date", ""))
+    if save_ids and ordered:
+        save_captain_morning_ids(ordered, day=moment.date().isoformat(),
+                                 state_path=state_path)
+    return ordered
+
+
+def sports_results_data(fixtures: list[dict] | None = None,
+                        day: str | None = None,
+                        state_path: Path | None = None) -> list[dict]:
+    """حصيلة الليل 23:10: المنتهية FT/AET/PEN، تغطي مباريات الصباح المحفوظة أولًا."""
+    target_day = day or datetime.now(TZ).date().isoformat()
+    pool = _today_fixtures() if fixtures is None else fixtures
     finished = [
-        item for item in _today_fixtures()
+        item for item in pool
         if item.get("fixture", {}).get("status", {}).get("short") in ("FT", "AET", "PEN")
         and item.get("goals", {}).get("home") is not None
         and item.get("goals", {}).get("away") is not None
     ]
+    morning_ids = load_captain_morning_ids(day=target_day, state_path=state_path)
+    if morning_ids:
+        wanted = set(morning_ids)
+        matched = [item for item in finished if _fixture_id(item) in wanted]
+        matched.sort(key=lambda item: (
+            _is_reserve_league(item),
+            -captain_score(item),
+            _league_priority_rank(item),
+            str(item.get("fixture", {}).get("date", "")),
+        ))
+        return matched[:CAPTAIN_MAX_MATCHES]
     return select_captain(finished)
 
 
@@ -1274,17 +1656,23 @@ def _score_text(item: dict) -> str:
     return f"{text} ({penalty[0]}-{penalty[1]})" if penalty else text
 
 
-def _show_team(name: str) -> str:
-    text = team_ar(name)
+def _show_team(team: dict | str, *, team_index: TeamIndex | None = None,
+               context: dict | None = None) -> str:
+    idx = team_index or get_team_index()
+    text, _ = idx.resolve(team, context=context)
     if any("\u0600" <= ch <= "\u06ff" for ch in text):
         return text
     return f"\u2066{text}\u2069"  # عزل لاتيني حتى لا ينكسر الترتيب
 
 
-def _headline(item: dict) -> str:
+def _headline(item: dict, *, team_index: TeamIndex | None = None) -> str:
     """عنوان حدثي بسيط من البيانات؛ مكتبة الصيغ الكاملة في المرحلة 3."""
-    home, away = _fixture_names(item)
-    home_ar, away_ar = team_ar(home), team_ar(away)
+    teams = item.get("teams", {})
+    idx = team_index or get_team_index()
+    ctx = {"league": item.get("league", {}).get("name", ""),
+           "country": item.get("league", {}).get("country", "")}
+    home_ar, _ = idx.resolve(teams.get("home", {}), context=ctx)
+    away_ar, _ = idx.resolve(teams.get("away", {}), context=ctx)
     goals = item.get("goals", {})
     penalty = _penalty_score(item)
     if penalty and penalty[0] != penalty[1]:
@@ -1301,45 +1689,62 @@ def _headline(item: dict) -> str:
 
 
 def results_caption(fixtures: list[dict],
-                    moment: datetime | None = None) -> str:
+                    moment: datetime | None = None,
+                    team_index: TeamIndex | None = None) -> str:
     """تعليق حصيلة RTL سليم: عنوان، الأهم أولًا، دوري مستقل، نتيجة ملتصقة."""
     moment = moment or datetime.now(TZ)
     if not fixtures:
         return ""  # صمت صريح: لا مؤهلة، فلا منشور
+    idx = team_index or get_team_index()
     lines = [f"⚽ الكابتن | حصيلة السهرة — {arabic_date(moment)}",
-             _headline(fixtures[0]), ""]
+             _headline(fixtures[0], team_index=idx), ""]
     current_league = None
     for item in fixtures[:CAPTAIN_MAX_MATCHES]:
-        league_name = league_ar(item.get("league", {}).get("name", ""),
-                           item.get("league", {}).get("country", ""))
+        league_info = item.get("league", {})
+        league_name = league_ar(league_info.get("name", ""),
+                                league_info.get("country", ""))
         if league_name != current_league:
             lines.append(f"🏆 {league_name}")
             current_league = league_name
-        home, away = _fixture_names(item)
+        teams = item.get("teams", {})
+        ctx = {"league": league_info.get("name", ""),
+               "country": league_info.get("country", "")}
         penalty = _penalty_score(item)
         suffix = f" (ركلات الترجيح {penalty[0]}-{penalty[1]})" if penalty else ""
-        lines.append(f"{_show_team(home)} {_score_text(item).split(' (')[0]} "
-                     f"{_show_team(away)}{suffix}")
+        lines.append(
+            f"{_show_team(teams.get('home', {}), team_index=idx, context=ctx)} "
+            f"{_score_text(item).split(' (')[0]} "
+            f"{_show_team(teams.get('away', {}), team_index=idx, context=ctx)}{suffix}"
+        )
     lines.extend(["", "المصدر: API-Football", "#الكابتن #رياضة"])
     return "\n".join(lines)[:1024]
 
 
 def fixtures_caption(fixtures: list[dict],
-                     moment: datetime | None = None) -> str:
+                     moment: datetime | None = None,
+                     team_index: TeamIndex | None = None) -> str:
     """تعليق «مواعيد اليوم» 09:57: مرتب زمنيًا بتوقيت الجزائر."""
     moment = moment or datetime.now(TZ)
     if not fixtures:
         return ""  # صمت صريح
+    idx = team_index or get_team_index()
     ordered = sorted(fixtures, key=lambda i: i.get("fixture", {}).get("date", ""))
     lines = [f"⚽ الكابتن - مواعيد اليوم — {arabic_date(moment)}",
              "أهم مباريات اليوم بتوقيت الجزائر، والحصيلة الليلة بعد صافرة النهاية.",
              ""]
     for item in ordered[:CAPTAIN_MAX_MATCHES]:
         kickoff = item.get("fixture", {}).get("date", "")[11:16]
-        home, away = _fixture_names(item)
-        league_name = league_ar(item.get("league", {}).get("name", ""),
-                           item.get("league", {}).get("country", ""))
-        lines.append(f"🕐 {kickoff} — {_show_team(home)} × {_show_team(away)}")
+        teams = item.get("teams", {})
+        league_info = item.get("league", {})
+        league_name = league_ar(league_info.get("name", ""),
+                                league_info.get("country", ""))
+        ctx = {"league": league_info.get("name", ""),
+               "country": league_info.get("country", "")}
+        lines.append(
+            f"🕐 {kickoff} — "
+            f"{_show_team(teams.get('home', {}), team_index=idx, context=ctx)} × "
+            f"{_show_team(teams.get('away', {}), team_index=idx, context=ctx)}"
+        )
         lines.append(f"🏆 {league_name}")
     lines.extend(["", "المصدر: API-Football", "#الكابتن #مواعيد_اليوم"])
     return "\n".join(lines)[:1024]
@@ -1366,14 +1771,61 @@ def _download_image(url: str):
         return None
 
 
+def _download_logo(url: str, *, cache_dir: Path | None = None):
+    """جلب شعار الفريق مع كاش محلي وفحص is_placeholder_bytes قبل الاعتماد."""
+    from PIL import Image
+
+    if not url:
+        return None
+    cache_root = Path(cache_dir) if cache_dir is not None else LOGO_CACHE_DIR
+    cache_key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+    cache_file = cache_root / f"{cache_key}.bin"
+    raw: bytes | None = None
+    if cache_file.exists():
+        try:
+            raw = cache_file.read_bytes()
+        except OSError:
+            raw = None
+    if raw is None:
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=20) as response:
+                raw = response.read()
+        except Exception:
+            return None
+        if is_placeholder_bytes(raw):
+            return None
+        try:
+            cache_root.mkdir(parents=True, exist_ok=True)
+            cache_file.write_bytes(raw)
+        except OSError:
+            pass
+    elif is_placeholder_bytes(raw):
+        return None
+    try:
+        return Image.open(io.BytesIO(raw)).convert("RGBA")
+    except Exception:
+        return None
+
+
 def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مباريات اليوم",
-                       featured_label: str = "مباراة اليوم", sample: bool = False) -> bytes:
+                       featured_label: str = "مباراة اليوم", sample: bool = False,
+                       team_index: TeamIndex | None = None,
+                       logo_cache_dir: Path | None = None) -> bytes:
     from PIL import Image, ImageDraw, ImageFont
+
+    idx = team_index or get_team_index()
 
     def font(size: int, weight: int = 900):
         face = ImageFont.truetype(_font_path(), size)
         face.set_variation_by_axes([weight, 0])
         return face
+
+    def badge_font(size: int):
+        for candidate in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",):
+            if Path(candidate).exists():
+                return ImageFont.truetype(candidate, size)
+        return font(size)
 
     top, mid, bot = (6, 42, 30), (10, 92, 58), (16, 140, 84)
     img = Image.new("RGB", (CARD_W, CARD_H))
@@ -1403,13 +1855,12 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
         d.text(xy, text, font=fnt, fill=fill, anchor=anchor, direction="rtl", language="ar")
 
     def logo_circle(cx: int, cy: int, r: int, url: str, fallback: str) -> None:
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(241, 245, 249, 255),
-                  outline=(255, 255, 255, 160), width=3)
-        logo = _download_image(url)
+        logo = _download_logo(url, cache_dir=logo_cache_dir)
         if logo is None:
-            d.text((cx, cy), fallback[:2].upper(), font=font(int(r * 0.72)),
-                   fill=(10, 92, 58), anchor="mm")
+            _draw_fallback_badge(d, cx, cy, r, fallback, badge_font(int(r * 0.72)))
             return
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(241, 245, 249, 255),
+                  outline=(240, 200, 90, 230), width=3)
         box = int(r * 1.52)
         logo.thumbnail((box, box))
         img.paste(logo, (cx - logo.width // 2, cy - logo.height // 2), logo)
@@ -1428,6 +1879,9 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
         f_fixture, f_league, f_teams = (featured.get("fixture", {}), featured.get("league", {}),
                                         featured.get("teams", {}))
         home, away = f_teams.get("home", {}), f_teams.get("away", {})
+        f_ctx = {"league": f_league.get("name", ""), "country": f_league.get("country", "")}
+        home_ar, home_logo = idx.resolve(home, context=f_ctx)
+        away_ar, away_logo = idx.resolve(away, context=f_ctx)
         goals = featured.get("goals", {})
         card = Image.new("RGBA", (CARD_W - 96, 400), (4, 30, 20, 132))
         venue_id = f_fixture.get("venue", {}).get("id")
@@ -1450,23 +1904,26 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
                             outline=(255, 255, 255, 100), width=2)
         rtl((CARD_W - 92, 222), f"{featured_label} · {league_ar(f_league.get('name', ''), f_league.get('country', ''))}",
             font(34), (255, 214, 140))
-        logo_circle(250, 400, 104, home.get("logo", ""), home.get("name", "?"))
-        logo_circle(CARD_W - 250, 400, 104, away.get("logo", ""), away.get("name", "?"))
+        logo_circle(250, 400, 104, home_logo, home.get("name", "?"))
+        logo_circle(CARD_W - 250, 400, 104, away_logo, away.get("name", "?"))
         d = ImageDraw.Draw(img)
         if goals.get("home") is not None and goals.get("away") is not None:
             center = _score_text(featured)
         else:
             center = f_fixture.get("date", "")[11:16]
         d.text((CARD_W // 2, 372), center, font=font(72), fill=(255, 255, 255), anchor="ma")
-        rtl((250, 522), _clip_text(team_ar(home.get("name", "?")), 24), font(32, 700),
+        rtl((250, 522), _clip_text(home_ar, 24), font(32, 700),
                (255, 255, 255), anchor="ma")
-        rtl((CARD_W - 250, 522), _clip_text(team_ar(away.get("name", "?")), 24), font(32, 700),
+        rtl((CARD_W - 250, 522), _clip_text(away_ar, 24), font(32, 700),
                (255, 255, 255), anchor="ma")
 
         y = 640
         for item in fixtures[1:7]:
             fixture, league, teams = item.get("fixture", {}), item.get("league", {}), item.get("teams", {})
             h, a = teams.get("home", {}), teams.get("away", {})
+            ctx = {"league": league.get("name", ""), "country": league.get("country", "")}
+            h_ar, h_logo = idx.resolve(h, context=ctx)
+            a_ar, a_logo = idx.resolve(a, context=ctx)
             g = item.get("goals", {})
             row = Image.new("RGBA", (CARD_W - 96, 88), (4, 30, 20, 104))
             rmask = Image.new("L", row.size, 0)
@@ -1475,16 +1932,16 @@ def render_sports_card(fixtures: list[dict], title: str = "الكابتن | مب
             layer.paste(row, (48, y), rmask)
             img = Image.alpha_composite(img, layer)
             d = ImageDraw.Draw(img)
-            logo_circle(150, y + 44, 34, h.get("logo", ""), h.get("name", "?"))
-            logo_circle(CARD_W - 150, y + 44, 34, a.get("logo", ""), a.get("name", "?"))
+            logo_circle(150, y + 44, 34, h_logo, h.get("name", "?"))
+            logo_circle(CARD_W - 150, y + 44, 34, a_logo, a.get("name", "?"))
             d = ImageDraw.Draw(img)
             center = (_score_text(item)
                       if g.get("home") is not None and g.get("away") is not None
                       else fixture.get("date", "")[11:16])
             d.text((CARD_W // 2, y + 12), center, font=font(36), fill=(255, 214, 140), anchor="ma")
-            rtl((300, y + 27), _clip_text(team_ar(h.get("name", "?")), 20), font(27, 700),
+            rtl((300, y + 27), _clip_text(h_ar, 20), font(27, 700),
                    (255, 255, 255), anchor="ma")
-            rtl((CARD_W - 300, y + 27), _clip_text(team_ar(a.get("name", "?")), 20), font(27, 700),
+            rtl((CARD_W - 300, y + 27), _clip_text(a_ar, 20), font(27, 700),
                    (255, 255, 255), anchor="ma")
             y += 100
 
@@ -1606,9 +2063,12 @@ def render_wamda_card(title: str, badge: str, lines: list[str], why: str,
     return buffer.getvalue()
 
 
-def render_results_card(fixtures: list[dict], sample: bool = False) -> bytes:
+def render_results_card(fixtures: list[dict], sample: bool = False,
+                        team_index: TeamIndex | None = None,
+                        logo_cache_dir: Path | None = None) -> bytes:
     return render_sports_card(fixtures, title="الكابتن | حصيلة السهرة",
-                              featured_label="نتيجة السهرة", sample=sample)
+                              featured_label="نتيجة السهرة", sample=sample,
+                              team_index=team_index, logo_cache_dir=logo_cache_dir)
 
 
 def _arabic_font_path() -> str:
@@ -1620,13 +2080,16 @@ def _arabic_font_path() -> str:
 
 
 def render_fixtures_card(fixtures: list[dict],
-                         moment: datetime | None = None) -> bytes:
+                         moment: datetime | None = None,
+                         team_index: TeamIndex | None = None,
+                         logo_cache_dir: Path | None = None) -> bytes:
     """بطاقة «مواعيد اليوم» بارتفاع متغير، المضيف يمينًا، عناصر منفصلة.
 
-    الشعار من API إن توفر رابطه، وإلا درع أحرف. لا فراغ ثابت.
+    الشعار من API أو override_url إن سلم من فحص placeholder، وإلا شارة بديلة بحرفين.
     """
     from PIL import Image, ImageDraw, ImageFont
 
+    idx = team_index or get_team_index()
     moment = moment or datetime.now(TZ)
     ordered = sorted(fixtures, key=lambda i: i.get("fixture", {}).get("date", ""))
     ordered = ordered[:CAPTAIN_MAX_MATCHES]
@@ -1662,33 +2125,37 @@ def render_fixtures_card(fixtures: list[dict],
     draw.line([(60, header_h - 18), (width - 60, header_h - 18)],
               fill=(240, 200, 90), width=3)
 
-    def shield(cx: int, cy: int, team: dict) -> None:
+    def shield(cx: int, cy: int, logo_url: str, fallback_name: str) -> None:
         r = 52
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r],
-                     fill=(255, 255, 255), outline=(240, 200, 90), width=3)
-        logo = _download_image(team.get("logo", "")) if team.get("logo") else None
+        logo = _download_logo(logo_url, cache_dir=logo_cache_dir) if logo_url else None
         if logo is not None:
-            logo = logo.resize((84, 84))
-            img.paste(logo, (cx - 42, cy - 42), logo)
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r],
+                         fill=(255, 255, 255), outline=(240, 200, 90), width=3)
+            logo = logo.copy()
+            logo.thumbnail((82, 82))
+            img.paste(logo, (cx - logo.width // 2, cy - logo.height // 2), logo)
         else:
-            initials = "".join(w[0] for w in team.get("name", "?").split()[:2]).upper()
-            draw.text((cx, cy), initials, font=latin_font(34), fill=(8, 58, 38),
-                      anchor="mm")
+            _draw_fallback_badge(draw, cx, cy, r, fallback_name, latin_font(34))
 
     y = header_h
     for item in ordered:
         teams = item.get("teams", {})
         home, away = teams.get("home", {}), teams.get("away", {})
+        league_info = item.get("league", {})
+        ctx = {"league": league_info.get("name", ""),
+               "country": league_info.get("country", "")}
+        home_ar, home_logo = idx.resolve(home, context=ctx)
+        away_ar, away_logo = idx.resolve(away, context=ctx)
         kickoff = item.get("fixture", {}).get("date", "")[11:16]
-        league_name = league_ar(item.get("league", {}).get("name", ""),
-                           item.get("league", {}).get("country", ""))
+        league_name = league_ar(league_info.get("name", ""),
+                                league_info.get("country", ""))
         cy = y + 62
-        shield(width - 130, cy, home)   # المضيف يمينًا
-        shield(130, cy, away)           # الضيف يسارًا
+        shield(width - 130, cy, home_logo, home.get("name", "?"))   # المضيف يمينًا
+        shield(130, cy, away_logo, away.get("name", "?"))           # الضيف يسارًا
         draw.text((width // 2, y + 18), kickoff, font=latin_font(44),
                   fill=(240, 200, 90), anchor="ma")
         text_center(width // 2, y + 78,
-                    f"{team_ar(home.get('name', ''))} ضد {team_ar(away.get('name', ''))}",
+                    f"{home_ar} ضد {away_ar}",
                     34, (255, 255, 255))
         text_center(width // 2, y + 124, league_name, 26, (190, 230, 205))
         y += row_h
