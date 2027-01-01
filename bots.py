@@ -942,12 +942,25 @@ _FALLBACK_BADGE_PALETTE = (
 )
 
 
+_GENERIC_TEAM_SUFFIXES = frozenset({"fc", "sc", "cf", "afc"})
+
+
 def normalize_team_name(name: str) -> str:
-    """تطبيع الاسم الإنجليزي للمطابقة الاحتياطية: إزالة التشكيل والرموز وتوحيد المسافات."""
+    """تطبيع الاسم الإنجليزي للمطابقة: تشكيل ورموز وشرطات وحالة أحرف ولواحق عامة.
+
+    تُحذف اللواحق العامة فقط (FC/SC/CF/AFC) من آخر الاسم، وتبقى الكلمات
+    المميِّزة مثل Saudi حتى لا تختلط فرق مختلفة.
+    """
     decomposed = unicodedata.normalize("NFKD", (name or "").strip())
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    cleaned = re.sub(r"[^a-zA-Z0-9]+", " ", stripped).casefold().strip()
-    return cleaned
+    words = re.sub(r"[^a-zA-Z0-9]+", " ", stripped).casefold().split()
+    while len(words) > 1 and words[-1] in _GENERIC_TEAM_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
+def _normalized_name_set(names) -> frozenset[str]:
+    return frozenset(normalize_team_name(n) for n in names)
 
 
 def is_placeholder_bytes(
@@ -1184,6 +1197,7 @@ LEAGUE_AR = {
 }
 ALGERIAN_CLUBS = {"USM Alger", "MC Alger", "CR Belouizdad", "JS Kabylie",
                   "ES Setif", "CS Constantine", "MC Oran", "Paradou AC"}
+_ALGERIAN_CLUBS_NORM = _normalized_name_set(ALGERIAN_CLUBS)
 
 
 def team_ar(team: dict | str, *, prefer_short: bool = False,
@@ -1308,6 +1322,7 @@ ARAB_NATIONAL_TEAMS = {"Algeria", "Morocco", "Tunisia", "Egypt", "Saudi Arabia",
                        "Qatar", "Iraq", "Jordan", "Palestine", "Libya", "Sudan",
                        "Mauritania", "Comoros", "Syria", "Lebanon", "Oman",
                        "UAE", "Kuwait", "Bahrain", "Yemen", "Djibouti", "Somalia"}
+_ARAB_NATIONAL_TEAMS_NORM = _normalized_name_set(ARAB_NATIONAL_TEAMS)
 
 # قائمة قمم: 38 ناديًا عالميًا وعربيًا وجزائريًا (+10 لكل طرف)
 BIG_CLUBS: frozenset[str] = frozenset({
@@ -1328,6 +1343,7 @@ BIG_CLUBS: frozenset[str] = frozenset({
     "ES Setif", "CS Constantine",
 })
 big_clubs = BIG_CLUBS
+_BIG_CLUBS_NORM = _normalized_name_set(BIG_CLUBS)
 
 _YOUTH_RE = re.compile(
     r"\bU\s?(?:17|19|20|21|23)\b|Primavera|Youth|Reserves?\b|\bII\b|B Team",
@@ -1349,7 +1365,7 @@ def _fixture_names(item: dict) -> tuple[str, str]:
 
 
 def _is_algeria_nt(item: dict) -> bool:
-    return "Algeria" in _fixture_names(item)
+    return "algeria" in {normalize_team_name(n) for n in _fixture_names(item)}
 
 
 def _league_key(item: dict) -> str | None:
@@ -1367,7 +1383,8 @@ def _is_algerian_match(item: dict) -> bool:
     if _league_key(item) in ("algeria_ligue_1", "algeria_cup"):
         return True
     home, away = _fixture_names(item)
-    return bool({home, away} & ALGERIAN_CLUBS)
+    return bool({normalize_team_name(home), normalize_team_name(away)}
+                & _ALGERIAN_CLUBS_NORM)
 
 
 def _captain_excluded(item: dict) -> bool:
@@ -1378,8 +1395,8 @@ def _captain_excluded(item: dict) -> bool:
     haystack = f"{league_name} {home} {away}"
     if _YOUTH_RE.search(haystack):
         return True
-    names = {home, away}
-    arab_nt = bool(names & ARAB_NATIONAL_TEAMS)
+    names = {normalize_team_name(home), normalize_team_name(away)}
+    arab_nt = bool(names & _ARAB_NATIONAL_TEAMS_NORM)
     if "friendl" in league_name.casefold():
         return not _is_algeria_nt(item)
     if "women" in haystack.casefold():
@@ -1407,8 +1424,10 @@ def captain_score(item: dict) -> int:
     elif _is_algeria_nt(item):
         base = max(base, CAPTAIN_ALGERIA_NT_BASE)
     home, away = _fixture_names(item)
-    bonus = (CAPTAIN_BIG_CLUB_BONUS if home in BIG_CLUBS else 0) + (
-        CAPTAIN_BIG_CLUB_BONUS if away in BIG_CLUBS else 0
+    bonus = (CAPTAIN_BIG_CLUB_BONUS
+             if normalize_team_name(home) in _BIG_CLUBS_NORM else 0) + (
+        CAPTAIN_BIG_CLUB_BONUS
+        if normalize_team_name(away) in _BIG_CLUBS_NORM else 0
     )
     return base + bonus
 
