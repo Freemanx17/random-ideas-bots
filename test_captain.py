@@ -59,6 +59,37 @@ class TestCaptainSelection(unittest.TestCase):
         self.assertEqual(bots.captain_score(one_big), 82)
         self.assertEqual(bots.captain_score(two_big), 92)
 
+    def test_big_club_name_normalization(self) -> None:
+        # حالة 31 ديسمبر: الاسم في المصدر «Al-Ittihad FC» لا «Al Ittihad»
+        ittihad = make_fixture(
+            10, 307, "Pro League", "Saudi-Arabia", "Al-Ittihad FC", "Al Taawoun")
+        self.assertEqual(bots.captain_score(ittihad), 64)
+        self.assertGreaterEqual(bots.captain_score(ittihad), bots.CAPTAIN_MIN_SCORE)
+
+        for variant in ("Al-Ittihad", "AL ITTIHAD FC", "Al Ittihad SC",
+                        "Al-Ittihad CF", "al ittihad afc"):
+            fixture = make_fixture(
+                11, 307, "Pro League", "Saudi-Arabia", variant, "Al Taawoun")
+            self.assertEqual(bots.captain_score(fixture), 64, variant)
+
+        # فريق غير قمة لا يأخذ نقاط قمة
+        non_big = make_fixture(
+            12, 307, "Pro League", "Saudi-Arabia", "Al Taawoun FC", "Damac FC")
+        self.assertEqual(bots.captain_score(non_big), 54)
+
+        # الكلمات المميزة تبقى: Al Ahli Saudi لا يساوي Al Ahli
+        self.assertNotEqual(bots.normalize_team_name("Al Ahli Saudi"),
+                            bots.normalize_team_name("Al Ahli"))
+        ahli = make_fixture(
+            13, 307, "Pro League", "Saudi-Arabia", "Al Ahli FC", "Damac")
+        self.assertEqual(bots.captain_score(ahli), 64)
+        ahli_saudi = make_fixture(
+            14, 307, "Pro League", "Saudi-Arabia", "Al Ahli Saudi", "Damac")
+        self.assertEqual(bots.captain_score(ahli_saudi), 54)
+
+        # الترجمة بالاسم المطبّع أيضًا
+        self.assertEqual(bots.team_ar("Al-Ittihad FC"), "الاتحاد")
+
     def test_priority_tiers_order(self) -> None:
         fixtures = [
             make_fixture(101, 202, "Ligue 1", "Tunisia", "Esperance Tunis", "Stade Tunisien"),
